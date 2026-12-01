@@ -1,0 +1,48 @@
+# 돈독 — Claude Code 작업 안내
+
+2026 자연어처리 기말 프로젝트(자연어 2조 "돈독"). 경제 기사 URL을 넣으면 3줄 요약과 어려운 금융 용어 설명을 선택한 말투로 보여주고, 단어장과 퀴즈로 복습하는 Streamlit 앱.
+마감: 2026-12-14(월) 오후 1시 제출. 2주짜리 학생 팀 프로젝트이므로 단순하고 동작하는 코드를 우선한다.
+
+## 먼저 읽을 문서
+- `docs/의사결정기록.md` — 왜 이렇게 정했는지. 구조나 기술을 바꾸자고 제안하기 전에 반드시 확인하고, 기록된 결정과 다르게 하려면 먼저 작업자에게 알릴 것
+- `docs/시작하기.md` — 설치·실행·Git 흐름, 담당별 첫 할 일 (작업자가 처음이라면 이 순서로 안내)
+- `docs/기능명세서.md` — 기능 ID, 담당, 입출력, 예외, 검증 방법
+- `docs/화면명세서.md` — 화면 구성과 문구
+- `docs/API명세서.md` — 모듈 간 함수 인터페이스, Gemini·Supabase·구글 로그인 사용 규칙
+- `docs/DB명세서.md` — Supabase 테이블
+- `core/schemas.py` — 기능 사이 데이터 형식 (팀 공통 약속)
+- `core/state.py` — `st.session_state` 키 이름 (팀 공통 약속)
+
+## 반드시 지킬 것
+1. **작업자 담당 파일만 수정.** 작업 시작 전에 몇 번 담당인지 확인하고, 다른 담당의 파일이나 `core/`를 고쳐야 하면 수정하지 말고 먼저 알려줄 것.
+   - 1번: `features/summary.py`, `prompts/summary.md`, `data/test_articles.csv`(조장과 함께)
+   - 2번: `features/terms.py`, `features/vocab.py`, `sql/`(`vocab.sql`, `read_history.sql`), `prompts/terms.md`
+   - 3번: `features/style.py`, `app.py`, `prompts/style.md`
+   - 4번: `features/quiz.py`, `prompts/quiz.md`
+   - 조장: `core/`, `docs/`, `README.md`, `CLAUDE.md`, `requirements.txt`, `prompts/README.md`, `.streamlit/secrets.toml.example`, `.gitignore`
+   - 자기 `.streamlit/secrets.toml`은 각자 자유롭게 수정 (GitHub에 올라가지 않음)
+2. **`core/schemas.py`의 형식을 바꾸지 말 것.** 함수의 입력·출력은 이 형식을 그대로 따른다. `st.session_state` 키는 `core/state.py`의 상수를 쓴다.
+3. **Gemini는 `core/llm.py`의 `generate_text` / `generate_json`으로만 호출.** `google-genai`를 기능 파일에서 직접 import하지 않는다.
+4. **비밀값은 `.streamlit/secrets.toml`에만.** 키를 코드·문서·커밋에 쓰지 않는다. `core/secrets.py`의 `get_secret`으로 읽는다.
+5. API 키가 없어도 앱이 돌아가야 한다. `llm.is_available()`이 False면 `[연습용]` 가짜 데이터를 돌려주는 구조를 유지한다.
+6. 프롬프트를 바꾸면 해당 `prompts/*.md`에 버전(v1, v2…), 바꾼 이유, 결과를 기록한다. (평가 항목 "프롬프트 반복 개선")
+7. 새 라이브러리가 필요하면 `requirements.txt`에 추가하자고 제안만 하고, 조장과 상의하도록 안내한다.
+8. **화면 조각은 자기 기능 파일에 함수로 만든다.** (D-18) 예: 퀴즈 화면은 `features/quiz.py`의 `render_quiz_page()`, 로그인 영역·안내 창·단어장 화면은 `features/vocab.py`의 `render_login_box()`·`request_login()`·`render_vocab_page()`. `app.py`(3번)는 메뉴 이동과 배치만 하고, 새 화면 함수를 `app.py`에서 부르게 하려면 3번에게 알린다.
+9. Gemini에 JSON을 요청할 때는 `llm.generate_json(..., keys=[필요한 키])`로 필수 키를 검사한다. 형식이 틀린 답변은 `LLMError`가 되어 화면이 멈추지 않는다.
+
+## 실행
+```bash
+pip install -r requirements.txt
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # 값 채우기
+streamlit run app.py
+```
+
+## 기술 스택
+Python 3.11 이상(배포는 3.11) · Streamlit 1.45 이상 · Gemini API(`google-genai`) · Supabase(`supabase`) · Streamlit `st.login()` 구글 로그인(`Authlib`) · 본문 추출 `trafilatura` · 배포 Streamlit Community Cloud
+사용하지 않음: React, Node.js, Supabase Auth
+
+## 알려진 주의점
+- `st.login()`으로 구글에 갔다 오면 `st.session_state`가 지워질 수 있음 → 결과·최근 읽은 뉴스·누르려던 용어 복원 방법 필요 (2번)
+- `st.chat_input`에는 선택 상자를 넣을 수 없음 → 컨테이너 + `st.columns`로 입력칸·말투·버튼 배치 (3번)
+- 말투 변환 시 숫자·금리·날짜가 바뀌면 안 됨 (3번 검증)
+- 기사 본문은 DB나 GitHub에 저장하지 않는다 (저작권). URL과 제목만.

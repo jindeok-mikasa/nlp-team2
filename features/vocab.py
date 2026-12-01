@@ -1,0 +1,243 @@
+"""
+② 단어장 + 로그인 + 최근 읽은 뉴스 — 담당: 2번
+
+할 일
+1. Supabase 연결 (sql/vocab.sql, sql/read_history.sql로 테이블 만들기)
+2. save_term / load_terms / delete_term 완성
+3. 구글 로그인 (st.login) 설정과 current_user_email()
+4. 로그인하고 돌아왔을 때 분석 결과가 사라지는 문제 테스트 및 해결
+5. 로그인 안내 창(request_login), 단어장 화면(render_vocab_page) 다듬기 → docs/화면명세서.md 03, 04
+6. 최근 읽은 뉴스(F-09): save_history / load_history Supabase 연결, 로그인 직후 한꺼번에 저장
+
+화면 함수(render_*, request_login, require_login)도 이 파일에 있습니다.
+app.py(3번)는 이 함수들을 불러서 배치만 합니다. → docs/의사결정기록.md D-18
+
+로그인 설정 전에는 secrets.toml에 DEV_USER_EMAIL = "test@test.com"을 넣으면
+로그인한 것처럼 동작합니다.
+Supabase 설정 전에는 화면을 켜 둔 동안만 단어장·읽은 목록이 유지됩니다(연습 모드).
+"""
+
+import hashlib
+from datetime import datetime, timezone
+
+import streamlit as st
+
+from core import state
+from core.schemas import Article, HistoryItem, Term, VocabItem
+from core.secrets import get_secret, has_secret
+
+# ---- 로그인 ---------------------------------------------------------------
+
+
+def login_configured() -> bool:
+    return bool(get_secret("auth"))
+
+
+def current_user_email() -> str | None:
+    """로그인한 사용자 이메일. 로그인 안 했으면 None."""
+    dev = get_secret("DEV_USER_EMAIL")
+    if dev:
+        return dev
+    if login_configured() and st.user.is_logged_in:
+        return st.user.email
+    return None
+
+
+def start_login():
+    if login_configured():
+        st.login()
+    else:
+        st.warning("구글 로그인이 아직 설정되지 않았어요. secrets.toml의 [auth]를 채워 주세요.")
+
+
+def logout():
+    if login_configured():
+        st.logout()
+
+
+# ---- 로그인 화면 조각 (app.py가 불러서 배치) ----------------------------------
+
+
+def render_login_box() -> None:
+    """왼쪽 바 맨 아래 로그인 영역 (화면명세서 공통 레이아웃)"""
+    email = current_user_email()
+    if email:
+        st.caption(f"로그인: {email}")
+        if login_configured() and st.button("로그아웃"):
+            logout()
+    else:
+        st.caption("로그인하면 단어장과 퀴즈를 쓸 수 있어요.")
+        if st.button("구글로 로그인"):
+            start_login()
+
+
+def require_login() -> str | None:
+    """단어장·퀴즈 페이지 맨 위에서 호출. 로그인 안 했으면 안내를 보여 주고 None을 돌려줌."""
+    email = current_user_email()
+    if not email:
+        st.info("로그인하면 사용할 수 있어요.")
+        if st.button("구글로 로그인", key="login_main"):
+            start_login()
+    return email
+
+
+def request_login(term: Term, article: Article) -> None:
+    """로그인 전에 [단어장에 저장]을 눌렀을 때 (화면명세서 03)
+
+    TODO(2번): @st.dialog 안내 창으로 바꾸기
+      - "'{용어}'를 단어장에 저장할까요?" / "지금까지 읽은 뉴스 N개도 함께 저장돼요."
+      - [구글로 로그인] → start_login() / [나중에 할게요] → 창 닫기
+      - 로그인하고 돌아오면 state.PENDING_TERM의 용어를 저장하고 알림
+        (구글에 갔다 오면 session_state가 지워질 수 있으니 먼저 테스트!)
+    """
+    st.session_state[state.PENDING_TERM] = {"term": term, "article": article}
+    st.info("단어장은 로그인 후 사용할 수 있어요. 로그인 화면으로 이동합니다.")
+    start_login()
+
+
+# ---- 단어장 (Supabase) ----------------------------------------------------
+
+TABLE = "vocab"
+
+
+def _supabase_ready() -> bool:
+    return has_secret("SUPABASE_URL") and has_secret("SUPABASE_KEY")
+
+
+@st.cache_resource
+def _client():
+    from supabase import create_client  # pip install supabase
+
+    return create_client(get_secret("SUPABASE_URL"), get_secret("SUPABASE_KEY"))
+
+
+def save_term(user_email: str, term: Term, article_url: str = "", article_title: str = "") -> None:
+    item: VocabItem = {
+        "user_email": user_email,
+        "term": term["term"],
+        "definition": term["definition"],
+        "easy_explanation": term["easy_explanation"],
+        "example": term["example"],
+        "article_url": article_url,
+        "article_title": article_title,
+    }
+    if not _supabase_ready():
+        _memory_book(user_email)[item["term"]] = item
+        return
+    _client().table(TABLE).upsert(item, on_conflict="user_email,term").execute()
+
+
+def load_terms(user_email: str) -> list[VocabItem]:
+    if not _supabase_ready():
+        return list(_memory_book(user_email).values())
+    res = (
+        _client().table(TABLE)
+        .select("user_email,term,definition,easy_explanation,example,article_url,article_title")
+        .eq("user_email", user_email)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return res.data
+
+
+def delete_term(user_email: str, term: str) -> None:
+    if not _supabase_ready():
+        _memory_book(user_email).pop(term, None)
+        return
+    _client().table(TABLE).delete().eq("user_email", user_email).eq("term", term).execute()
+
+
+def _memory_book(user_email: str) -> dict:
+    """Supabase 설정 전 연습용: 화면을 켜 둔 동안만 유지"""
+    books = st.session_state.setdefault(state.MEMORY_VOCAB, {})
+    return books.setdefault(user_email, {})
+
+
+def render_vocab_page(user_email: str) -> None:
+    """내 단어장 화면 본문 (화면명세서 04). 제목과 로그인 확인은 app.py가 먼저 합니다.
+
+    TODO(2번·3번): "저장한 단어 N개", 2열 카드, "출처: 기사 제목 ↗", 휴지통 아이콘,
+                   빈 상태의 [뉴스 읽으러 가기] 버튼
+    """
+    try:
+        items = load_terms(user_email)
+    except Exception as e:
+        st.error(f"단어장을 불러오지 못했어요. ({e})")
+        return
+    if not items:
+        st.caption("아직 저장한 단어가 없어요. 뉴스를 읽고 모르는 용어를 저장해 보세요.")
+        return
+    for item in items:
+        with st.container(border=True):
+            st.markdown(f"**{item['term']}**")
+            st.write(item["easy_explanation"])
+            st.caption(f"정의: {item['definition']}")
+            if st.button("삭제", key=f"del_{item['term']}"):
+                try:
+                    delete_term(user_email, item["term"])
+                except Exception as e:
+                    st.error(f"삭제하지 못했어요. ({e})")
+                    return
+                st.rerun()
+
+
+# ---- 최근 읽은 뉴스 (F-09) --------------------------------------------------
+# 역할 나누기 (docs/기능명세서.md F-09)
+#   2번: 아래 함수들 (session_state 보관, Supabase 저장·조회, 로그인 직후 한꺼번에 저장)
+#   3번: 기사를 읽을 때 record_read() 호출, 왼쪽 바에 load_history() 결과 표시
+
+HISTORY_TABLE = "read_history"
+HISTORY_LIMIT = 20
+
+
+def history_key(article: Article) -> str:
+    """read_history.article_url에 넣을 값. 붙여넣은 본문은 "pasted:<본문 해시 앞 16자리>" """
+    if article["url"]:
+        return article["url"]
+    return "pasted:" + hashlib.sha256(article["text"].encode("utf-8")).hexdigest()[:16]
+
+
+def history_title(article: Article) -> str:
+    """왼쪽 바에 보여줄 제목. 제목이 없으면(붙여넣은 본문) 본문 앞 30자"""
+    if article["title"]:
+        return article["title"]
+    text = " ".join(article["text"].split())
+    return text[:30] + ("…" if len(text) > 30 else "")
+
+
+def record_read(user_email: str | None, article: Article) -> None:
+    """기사를 하나 읽을 때마다 호출 (3번이 분석 성공 직후 호출)"""
+    item: HistoryItem = {
+        "user_email": user_email or "",
+        "article_url": history_key(article),
+        "title": history_title(article),
+        "read_at": datetime.now(timezone.utc).isoformat(),
+    }
+    # 화면을 켜 둔 동안 보관 (로그인 전 목록 = 로그인 순간 한꺼번에 저장할 목록). 같은 기사는 맨 위로 이동
+    items = [h for h in _session_history() if h["article_url"] != item["article_url"]]
+    st.session_state[state.HISTORY] = [item] + items
+    if user_email and _supabase_ready():
+        save_history(user_email, [item])
+
+
+def save_history(user_email: str, items: list[HistoryItem]) -> None:
+    """read_history에 upsert. 로그인 직후에는 _session_history() 전체를 넘겨서 한꺼번에 저장.
+
+    TODO(2번): Supabase upsert 구현 (on_conflict="user_email,article_url", read_at 갱신)
+               구현 전에는 session_state에만 남습니다.
+    """
+    if not _supabase_ready():
+        return
+
+
+def load_history(user_email: str | None) -> list[HistoryItem]:
+    """왼쪽 바 목록. 최근 읽은 순 최대 20개
+
+    TODO(2번): 로그인 + Supabase 설정 시 read_history에서 조회
+               (user_email = ?, read_at desc, limit 20)
+    """
+    return _session_history()[:HISTORY_LIMIT]
+
+
+def _session_history() -> list[HistoryItem]:
+    return st.session_state.setdefault(state.HISTORY, [])

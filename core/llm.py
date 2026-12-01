@@ -1,0 +1,104 @@
+"""Gemini API 호출은 모두 이 파일을 통해서만 합니다.
+
+각 기능 파일에서는 이렇게 쓰면 됩니다.
+
+    from core import llm
+
+    text = llm.generate_text("프롬프트", system="역할 설명")
+    data = llm.generate_json("JSON으로 답해줘 ...", system="역할 설명")
+
+API 키가 없으면 llm.is_available()이 False가 되고,
+각 기능은 연습용 가짜 데이터를 돌려주도록 되어 있습니다.
+"""
+
+import json
+
+import streamlit as st
+
+from core.config import DEFAULT_GEMINI_MODEL
+from core.secrets import get_secret, has_secret
+
+
+class LLMError(Exception):
+    """Gemini 호출이 실패했을 때 화면에 보여줄 오류"""
+
+
+class LLMQuotaError(LLMError):
+    """무료 한도 초과(429). LLMError의 한 종류라서 `except LLMError`로도 잡힙니다.
+    화면에서 따로 안내하고 싶으면 `except LLMQuotaError`를 먼저 쓰세요."""
+
+
+def is_available() -> bool:
+    return has_secret("GEMINI_API_KEY")
+
+
+def model_name() -> str:
+    # secrets.toml에 GEMINI_MODEL = "" 처럼 비어 있어도 기본값을 쓰도록 `or`를 사용
+    return get_secret("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+
+
+def _is_quota_error(e: Exception) -> bool:
+    return getattr(e, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(e)
+
+
+@st.cache_resource
+def _client():
+    from google import genai  # pip install google-genai
+
+    return genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+
+
+def _call(prompt: str, system: str | None, temperature: float, as_json: bool) -> str:
+    from google.genai import types
+
+    config = types.GenerateContentConfig(
+        system_instruction=system,
+        temperature=temperature,
+        response_mime_type="application/json" if as_json else "text/plain",
+    )
+    try:
+        response = _client().models.generate_content(
+            model=model_name(),
+            contents=prompt,
+            config=config,
+        )
+    except Exception as e:  # 네트워크 오류, 한도 초과(429), 잘못된 모델 이름 등
+        if _is_quota_error(e):
+            raise LLMQuotaError(f"Gemini 무료 한도를 넘었어요: {e}") from e
+        raise LLMError(f"Gemini 호출 실패: {e}") from e
+
+    if not response.text:
+        raise LLMError("Gemini가 빈 답변을 돌려줬어요.")
+    return response.text
+
+
+def generate_text(prompt: str, system: str | None = None, temperature: float = 0.3) -> str:
+    """일반 텍스트 답변"""
+    return _call(prompt, system, temperature, as_json=False).strip()
+
+
+def generate_json(
+    prompt: str,
+    system: str | None = None,
+    temperature: float = 0.2,
+    keys: list[str] | None = None,
+):
+    """JSON 답변 (dict 또는 list로 돌려줌). 프롬프트에 원하는 JSON 모양을 꼭 적어 주세요.
+
+    keys: 답변이 꼭 가져야 하는 최상위 키 목록. 예) keys=["lines"]
+          주면 답변이 dict인지, 그 키들이 있는지 검사하고 아니면 LLMError를 냅니다.
+          (검사하지 않으면 data["lines"]에서 KeyError가 나서 화면이 멈춥니다)
+    """
+    raw = _call(prompt, system, temperature, as_json=True)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise LLMError(f"JSON 형식이 아닌 답변이 왔어요: {raw[:200]}") from e
+
+    if keys:
+        if not isinstance(data, dict):
+            raise LLMError(f"JSON 객체({{...}})가 아닌 답변이 왔어요: {raw[:200]}")
+        missing = [k for k in keys if k not in data]
+        if missing:
+            raise LLMError(f"답변에 {missing} 항목이 없어요: {raw[:200]}")
+    return data

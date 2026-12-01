@@ -1,0 +1,5 @@
+streamlit>=1.45      # st.user는 1.45부터
+Authlib>=1.3.2
+google-genai
+supabase
+trafilatura
