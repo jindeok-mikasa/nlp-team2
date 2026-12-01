@@ -19,7 +19,7 @@
 | [화면명세서](docs/화면명세서.md) | 화면 5개 구성과 문구 (원본: Claude Design 캔버스) |
 | [API명세서](docs/API명세서.md) | 모듈 간 함수 인터페이스, Gemini·Supabase·로그인 규칙 |
 | [DB명세서](docs/DB명세서.md) | Supabase `vocab`, `read_history` 테이블 |
-| [CLAUDE.md](CLAUDE.md) | Claude Code 작업 규칙 (자동으로 읽힘) |
+| [AGENTS.md](AGENTS.md) | AI 코딩 도구 공통 작업 규칙 (Claude Code·Codex·Cursor·Gemini CLI 등이 읽음) |
 
 ---
 
@@ -44,7 +44,7 @@
 | 2번 | 금융 용어 정리 + 단어장 + 로그인 + 최근 읽은 뉴스 저장 (+ 로그인·단어장 화면 함수) | `features/terms.py`, `features/vocab.py`, `sql/`, `prompts/terms.md` |
 | 3번 | 말투 변환 + 전체 화면 배치 (메뉴, 왼쪽 바, 뉴스 읽기 화면) | `features/style.py`, `app.py`, `prompts/style.md` |
 | 4번 | 금융 상식 퀴즈 (+ 퀴즈 화면 함수) | `features/quiz.py`, `prompts/quiz.md` |
-| 조장 | 공통 뼈대, 데이터 형식, 명세서, 시연 준비, 제출 | `core/`, `docs/`, `README.md`, `CLAUDE.md`, `requirements.txt`, `prompts/README.md`, `.streamlit/secrets.toml.example` |
+| 조장 | 공통 뼈대, 데이터 형식, 명세서, 시연 준비, 제출 | `core/`, `docs/`, `README.md`, `AGENTS.md`, `requirements.txt`, `prompts/README.md`, `.streamlit/secrets.toml.example` |
 
 > 공통 테스트 기사 `data/test_articles.csv`는 1번과 조장이 함께 채워요.
 > 각 기능의 화면 조각은 **자기 기능 파일의 함수**로 만들고, `app.py`(3번)는 불러서 배치만 해요. ([D-18](docs/의사결정기록.md))
@@ -82,7 +82,8 @@ nlp-team2/
 ├── data/test_articles.csv  # 공통 테스트 기사 (링크만)
 ├── sql/                    # Supabase 테이블 (vocab, read_history)
 ├── docs/                   # 기능·화면·API·DB 명세서
-├── CLAUDE.md               # Claude Code 작업 규칙
+├── AGENTS.md               # AI 코딩 도구 공통 작업 규칙
+├── CLAUDE.md, GEMINI.md    # Claude Code·Gemini CLI용 연결 파일 (AGENTS.md를 불러옴)
 ├── .streamlit/config.toml  # 색·글꼴·Deploy 버튼 숨김 (틀)
 ├── .streamlit/secrets.toml.example
 └── requirements.txt

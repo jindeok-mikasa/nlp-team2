@@ -31,7 +31,7 @@
 
 ## 점수 붙이기 (`core/evaluate.py`, D-23)
 
-사람 눈 평가에 숫자를 함께 적으면 "개선됐다"를 보여주기 좋아요. Claude Code에게 "core/evaluate.py로 테스트 기사 10개 점수 내 줘"라고 부탁하면 돼요.
+사람 눈 평가에 숫자를 함께 적으면 "개선됐다"를 보여주기 좋아요. 쓰는 AI 코딩 도구에게 "core/evaluate.py로 테스트 기사 10개 점수 내 줘"라고 부탁하면 돼요.
 
 ```python
 from core import evaluate
