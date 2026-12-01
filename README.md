@@ -99,13 +99,13 @@ pip install -r requirements.txt
 
 # 3. 비밀 설정 파일 만들기
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
-#    → GEMINI_API_KEY에 각자 발급한 키 넣기 (GEMINI_MODEL은 비워 둬도 돼요)
+#    → GEMINI_API_KEY에 조장이 디스코드 개인 메시지로 준 팀 공용 키 넣기 (GEMINI_MODEL은 비워 둬도 돼요)
 
 # 4. 실행
 streamlit run app.py
 ```
 
-- **Gemini 키는 각자 발급**해서 쓰세요: [Google AI Studio](https://aistudio.google.com) → Get API key. 무료 등급 한도가 프로젝트별이라 각자 쓰면 서로 한도를 나눠 쓰지 않아요.
+- **Gemini 키는 조장 키 하나를 팀이 같이 써요** ([D-20](docs/의사결정기록.md)). 무료 한도를 나눠 쓰니 화면 작업은 키 없이 `[연습용]`으로, 같은 기사 반복 실행은 줄여 주세요.
 - **키가 없어도 실행돼요.** `[연습용]` 가짜 데이터로 화면이 떠서 UI 작업을 먼저 할 수 있어요.
 - **키를 넣으면** 1번이 URL 추출을 완성하기 전까지 URL 입력은 실패해요. 그동안은 **"본문 직접 붙여넣기"**로 진짜 요약을 확인하세요.
 - 로그인이 완성되기 전에는 `DEV_USER_EMAIL = "test@test.com"`으로 로그인한 것처럼 개발해요. (구글 로그인을 시험할 때와 배포할 때는 지우기)
@@ -176,7 +176,7 @@ streamlit run app.py
 
 | 날짜 | 목표 |
 |---|---|
-| ~12/2 | 개발 환경 설치, Gemini 키 발급, 각자 파일 확인 |
+| ~12/2 | 개발 환경 설치, 조장에게 Gemini 키 받기, 각자 파일 확인 |
 | ~12/7 | 첫 동작 버전 (URL → 요약 + 용어 설명), 로그인 연결, 첫 배포 |
 | ~12/10 | 프롬프트 v1→v3 개선, 말투 변경·단어장·퀴즈 연결 |
 | ~12/12 | PPT, 시연 영상 (3분 이내) |
