@@ -70,6 +70,7 @@ nlp-team2/
 │   ├── llm.py              # Gemini 호출은 전부 여기로
 │   ├── state.py            # st.session_state 키 이름 (팀 공통 약속)
 │   ├── theme.py            # 공통 디자인 CSS (왼쪽 바·첫 화면 입력창, 틀)
+│   ├── evaluate.py         # 검증용: 임베딩 유사도 + 숫자 검사 (D-23)
 │   └── secrets.py          # 비밀값 읽기 도우미
 ├── features/
 │   ├── summary.py          # ① 1번

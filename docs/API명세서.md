@@ -80,6 +80,21 @@ app.py (화면)
 | `LLMError` | 호출 실패, 빈 답변, JSON 파싱 실패, 필수 키 누락 시 발생 |
 | `LLMQuotaError` | 한도 초과(429). `LLMError`의 한 종류라 `except LLMError`로도 잡힘. 따로 안내하려면 먼저 잡기 |
 
+| `embed(texts)` | 문장 목록 → 벡터 목록 (`gemini-embedding-001`, 24시간 캐시). 보통은 아래 `core/evaluate.py`를 쓰기 |
+
+### core/evaluate.py · 조장 (검증용, D-23)
+앱 화면에는 쓰지 않고, 프롬프트를 고치며 결과를 비교할 때 씁니다. API 키 필요.
+
+| 함수 | 출력 | 설명 |
+|---|---|---|
+| `similarity(a, b)` | `float` 0~1 | 두 글의 뜻 유사도. 말투만 바꿈 ≈ 0.97, 무관한 문장 ≈ 0.74 |
+| `missing_numbers(original, converted)` | `list[str]` | 원본 숫자 중 변환본에 없는 것. 빈 목록 = 숫자 그대로 |
+| `check_preserved(original, converted)` | `{"similarity", "missing_numbers", "ok"}` | 위 두 개를 한 번에. ok = 숫자 안 빠짐 + 유사도 0.9 이상 |
+| `similarity_matrix(texts)` | 표 | 여러 글끼리 유사도. 비슷한 용어(0.94 이상) 찾기, 오답 보기 고르기 |
+| `extract_numbers(text)` | `list[str]` | 글 속 숫자 (쉼표 제거) |
+
+⚠️ 임베딩 유사도는 숫자가 틀려도 높게 나옵니다(2.50% → 3.50%여도 0.95). 숫자는 반드시 `missing_numbers`로 따로 확인
+
 ### core/state.py · 조장 (모두 사용)
 | 상수 | 값의 형식 | 쓰는 곳 |
 |---|---|---|

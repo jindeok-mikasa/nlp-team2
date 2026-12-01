@@ -11,6 +11,9 @@ APP_TAGLINE = "어려운 금융 뉴스, 내 눈높이로 읽기"
 #   gemini-3.5-flash       약 25초 (품질 비교용. 쓰려면 secrets.toml의 GEMINI_MODEL에 입력)
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
+# 임베딩 모델 (검증용 유사도 계산, core/evaluate.py). 2026-12-01 확인: 약 0.7초
+EMBEDDING_MODEL = "gemini-embedding-001"
+
 # 말투 (③ 말투 변환 담당이 프롬프트를 채웁니다)
 DEFAULT_STYLE = "초급자"
 STYLES = {

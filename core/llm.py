@@ -15,7 +15,7 @@ import json
 
 import streamlit as st
 
-from core.config import DEFAULT_GEMINI_MODEL
+from core.config import DEFAULT_GEMINI_MODEL, EMBEDDING_MODEL
 from core.secrets import get_secret, has_secret
 
 
@@ -103,3 +103,33 @@ def generate_json(
         if missing:
             raise LLMError(f"답변에 {missing} 항목이 없어요: {raw[:200]}")
     return data
+
+
+# ---- 임베딩 (검증용) ----------------------------------------------------------
+# 문장을 숫자 벡터로 바꿔서 "뜻이 얼마나 비슷한지" 계산할 때 씁니다.
+# 직접 부르기보다 core/evaluate.py의 similarity()를 쓰세요.
+
+@st.cache_data(show_spinner=False, ttl=60 * 60 * 24)
+def _embed_cached(texts: tuple[str, ...]) -> list[list[float]]:
+    from google.genai import types
+
+    try:
+        response = _client().models.embed_content(
+            model=EMBEDDING_MODEL,
+            contents=list(texts),
+            config=types.EmbedContentConfig(task_type="SEMANTIC_SIMILARITY"),
+        )
+    except Exception as e:
+        if _is_quota_error(e):
+            raise LLMQuotaError(f"Gemini 사용량 한도를 넘었어요. 조장에게 알려 주세요: {e}") from e
+        raise LLMError(f"임베딩 호출 실패: {e}") from e
+    return [list(e.values) for e in response.embeddings]
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    """문장 목록 → 벡터 목록 (같은 문장은 캐시에서 바로). API 키가 없으면 LLMError"""
+    if not is_available():
+        raise LLMError("API 키가 없어 임베딩을 계산할 수 없어요.")
+    if not texts:
+        return []
+    return _embed_cached(tuple(texts))
