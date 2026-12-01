@@ -34,6 +34,11 @@ def login_configured() -> bool:
     return bool(get_secret("auth"))
 
 
+def is_dev_login() -> bool:
+    """secrets.toml의 DEV_USER_EMAIL로 로그인한 것처럼 동작 중인지 (개발용, 로그아웃 불가)"""
+    return bool(get_secret("DEV_USER_EMAIL"))
+
+
 def current_user_email() -> str | None:
     """로그인한 사용자 이메일. 로그인 안 했으면 None."""
     dev = get_secret("DEV_USER_EMAIL")
@@ -67,7 +72,11 @@ def render_login_box() -> None:
         c_user, c_out = st.columns([1.6, 1], vertical_alignment="center", gap="small")
         with c_user:
             theme.user_badge(email)
-        if login_configured() and c_out.button("로그아웃", key="logout_btn"):
+        if is_dev_login():
+            # 개발용 가짜 로그인은 로그아웃할 수 없음 → 진짜 로그인을 쓰려면 secrets.toml에서 DEV_USER_EMAIL 지우기
+            c_out.caption("개발용")
+            st.caption("개발용 로그인이에요. 구글 로그인을 쓰려면 secrets.toml의 DEV_USER_EMAIL을 지우세요.")
+        elif c_out.button("로그아웃", key="logout_btn"):
             logout()
     else:
         st.caption("로그인하면 단어장과 퀴즈를 쓸 수 있어요.")
