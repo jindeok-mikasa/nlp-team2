@@ -101,5 +101,6 @@ app.py (화면)
 - `st.login()`, `st.logout()`, `st.user.is_logged_in`, `st.user.email`, `st.user.name`
 - 필요 패키지: `Authlib`
 - 설정: `.streamlit/secrets.toml`의 `[auth]` (redirect_uri, cookie_secret, client_id, client_secret, server_metadata_url)
-- 리디렉션 주소: 개발 `http://localhost:8501/oauth2callback`, 배포 `https://<앱주소>.streamlit.app/oauth2callback` (구글 클라우드 콘솔에도 둘 다 등록)
+- 구글 클라우드: 조장 개인 계정의 프로젝트 `dondok-516404` → Google 인증 플랫폼, 웹 클라이언트 `dondok-streamlit`, 외부·테스트 모드 (12/1 생성, localhost 로그인 확인)
+- 리디렉션 주소: 개발 `http://localhost:8501/oauth2callback`(등록됨), 배포 `https://<앱주소>.streamlit.app/oauth2callback`(배포 때 추가). 콘솔에는 둘 다 등록하고, `[auth].redirect_uri`는 실행하는 곳에 맞게 하나만 씀 (각자 컴퓨터 = localhost, Streamlit Cloud Secrets = 배포 주소)
 - 구글 클라우드 OAuth 동의 화면이 "테스트" 상태면 **등록한 테스트 사용자만 로그인 가능** → 팀원·시연 계정 등록
