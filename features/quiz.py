@@ -5,7 +5,7 @@
 1. make_quiz(items): 단어장 용어를 바탕으로 객관식·OX 문제 만들기
 2. grade(item, user_answer): 채점
 3. 문제와 정답이 맞는지 검증 (정답이 틀린 문제 비율을 prompts/quiz.md에 기록)
-4. render_quiz_page(email): 퀴즈 화면 다듬기 → docs/화면명세서.md 05
+4. render_quiz_page(email): 퀴즈 화면 만들기 (화면 안쪽은 자유, docs/화면명세서.md 05는 참고 예시)
    (화면 함수도 이 파일에 둡니다. app.py는 불러서 배치만 합니다 → docs/의사결정기록.md D-18)
 
 지켜야 할 것
@@ -69,7 +69,7 @@ def _dummy_quiz(items: list[VocabItem]) -> list[QuizItem]:
 def render_quiz_page(user_email: str) -> None:
     """퀴즈 화면 본문 (화면명세서 05). 제목과 로그인 확인은 app.py가 먼저 합니다.
 
-    TODO(4번): "문제 5개 · 객관식과 OX 섞어서" 안내, 보기 2열, 오른쪽 점수 카드
+    TODO(4번): 화면은 자유롭게 (참고: 화면명세서 05의 안내 문구, 보기 2열, 점수 카드)
     """
     from features import vocab  # 단어장은 vocab.py 함수로만 읽기 (docs/DB명세서.md)
 

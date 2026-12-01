@@ -1,0 +1,21 @@
+# 돈독 공통 디자인 설정 (조장) — 화면명세서의 색·글꼴. 바꾸려면 조장과 상의 (D-21)
+# 이 파일은 GitHub에 올라갑니다. 비밀값은 secrets.toml에만!
+
+[theme]
+base = "light"
+primaryColor = "#1F6B47"              # 메인 초록 (버튼·선택)
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F7F8F5"  # 입력칸·선택 상자 배경
+textColor = "#1D1F1C"
+linkColor = "#1F6B47"
+borderColor = "#E3E5DF"
+baseRadius = "8px"
+font = "Noto Sans KR:https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap, sans-serif"
+
+[theme.sidebar]
+backgroundColor = "#F7F8F5"
+secondaryBackgroundColor = "#FFFFFF"
+
+[client]
+# 오른쪽 위 Deploy 버튼 등 개발자용 메뉴 숨기기
+toolbarMode = "minimal"

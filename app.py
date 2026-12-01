@@ -8,18 +8,23 @@
   - 로그인 영역·안내 창·단어장 화면: features/vocab.py (2번)
   - 퀴즈 화면: features/quiz.py (4번)
 session_state 키 이름은 core/state.py의 상수를 씁니다.
+
+⚠️ 틀(D-21): 왼쪽 바(로고·메뉴·최근 읽은 뉴스·로그인 영역)와 첫 화면 입력창의 모양은
+   화면명세서대로 유지합니다. 색·글꼴·CSS는 core/theme.py와 .streamlit/config.toml (조장).
+   결과 카드 등 화면 안쪽은 자유롭게 바꿔도 됩니다.
 흐름: 기사 URL + 말투 선택 → ① 요약 + ② 용어 → ③ 말투 변환
       → [단어장에 저장] 누를 때 로그인 → 단어장 / 퀴즈
 """
 
 import streamlit as st
 
-from core import llm, state
-from core.config import APP_NAME, APP_TAGLINE, DEFAULT_STYLE, STYLES
+from core import llm, state, theme
+from core.config import APP_NAME, DEFAULT_STYLE, STYLES
 from core.schemas import AnalysisResult, Article, StyledResult
 from features import quiz, style, summary, terms, vocab
 
-st.set_page_config(page_title=APP_NAME, page_icon="📰", layout="centered")
+st.set_page_config(page_title=APP_NAME, page_icon="📰", layout="centered", initial_sidebar_state="expanded")
+theme.apply_theme()
 
 
 # ---- 분석 (캐시) -------------------------------------------------------------
@@ -55,60 +60,114 @@ def run_analysis(kind: str, value: str):
         try:
             result = analyze_url(value) if kind == "url" else analyze_text(value)
         except summary.ArticleFetchError as e:
-            st.error(f"기사 본문을 가져오지 못했어요. 아래 '본문 직접 붙여넣기'를 이용해 주세요. ({e})")
+            st.error(f"기사 본문을 가져오지 못했어요. 'URL이 안 되면 본문 붙여넣기'를 이용해 주세요. ({e})")
+            st.session_state[state.SHOW_PASTE] = True
             return
         except llm.LLMError as e:
             st.error(f"AI 응답에 문제가 생겼어요. 잠시 후 다시 시도해 주세요. ({e})")
             return
     st.session_state[state.ANALYSIS] = result
-    # TODO(3번): 최근 읽은 뉴스에 추가 → vocab.record_read(vocab.current_user_email(), result["article"])
+    st.session_state[state.SHOW_PASTE] = False  # 다 읽었으면 붙여넣기 칸은 접기
+    vocab.record_read(vocab.current_user_email(), result["article"])  # 최근 읽은 뉴스 맨 위에 추가
+    st.rerun()  # 왼쪽 바는 이미 그려졌으니, 다시 그려서 방금 읽은 기사를 목록에 보여줌
 
 
-# ---- 사이드바 ----------------------------------------------------------------
+# ---- 왼쪽 바 (틀: 화면명세서 공통 레이아웃) ------------------------------------
+
+MENU = [  # (key, 이름, 선 아이콘: 메모지 / 책 / 물음표 동그라미)
+    ("news", "뉴스 읽기", ":material/description:"),
+    ("vocab", "내 단어장", ":material/book:"),
+    ("quiz", "퀴즈", ":material/help:"),
+]
+
+
+def _go(page: str):
+    st.session_state[state.PAGE] = page
+
+
+def _open_history(item: dict):
+    """최근 읽은 뉴스를 눌렀을 때: 같은 URL은 캐시에서 바로 다시 표시"""
+    st.session_state[state.PAGE] = "news"
+    if item["article_url"].startswith("pasted:"):
+        st.toast("붙여넣은 기사는 본문을 다시 붙여넣어 주세요.")
+        st.session_state[state.SHOW_PASTE] = True
+    else:
+        st.session_state["_open_url"] = item["article_url"]
+
 
 def sidebar() -> str:
-    with st.sidebar:
-        st.title(f"📰 {APP_NAME}")
-        st.caption(APP_TAGLINE)
-        page = st.radio("메뉴", ["📰 뉴스 읽기", "📒 내 단어장", "📝 퀴즈"], label_visibility="collapsed")
+    page = st.session_state.setdefault(state.PAGE, "news")
+    email = vocab.current_user_email()
+    with st.sidebar, st.container(key="sidebar_root"):
+        theme.logo(APP_NAME)
 
-        # TODO(3번): 최근 읽은 뉴스 목록 → vocab.load_history(vocab.current_user_email())
+        with st.container(key="nav"):
+            for key, label, icon in MENU:
+                st.button(label, icon=icon, key=f"nav_{key}", on_click=_go, args=(key,),
+                          type="primary" if page == key else "tertiary", use_container_width=True)
 
-        st.divider()
-        vocab.render_login_box()  # 2번
+        history = vocab.load_history(email)
+        theme.section_label("최근 읽은 뉴스")
+        analysis = st.session_state.get(state.ANALYSIS)
+        current = vocab.history_key(analysis["article"]) if analysis else None
+        with st.container(key="history"):
+            for i, item in enumerate(history):
+                st.button(item["title"] or item["article_url"], key=f"hist_{i}", help=item["title"],
+                          on_click=_open_history, args=(item,), use_container_width=True,
+                          type="primary" if item["article_url"] == current and page == "news" else "tertiary")
 
-        if not llm.is_available():
-            st.info("API 키가 없어 연습용 가짜 데이터로 동작 중이에요.")
+        with st.container(key="login_box"):
+            if not llm.is_available():
+                st.caption("API 키가 없어 연습용 데이터로 동작 중이에요.")
+            vocab.render_login_box()  # 2번
     return page
 
 
 # ---- 페이지: 뉴스 읽기 --------------------------------------------------------
 
+def _style_index() -> int:
+    return list(STYLES).index(DEFAULT_STYLE)
+
+
+def _toggle_paste():
+    st.session_state[state.SHOW_PASTE] = not st.session_state.get(state.SHOW_PASTE, False)
+
+
+def _url_entered():
+    st.session_state["_submit_url"] = True  # Enter를 누르면 읽기
+
+
 def page_news():
-    st.header("어떤 기사가 어려웠나요?")
+    analysis = st.session_state.get(state.ANALYSIS)
+    if not analysis:
+        st.html('<div class="dd-spacer"></div>')  # 첫 화면은 가운데쯤
+    theme.page_title("어떤 기사가 어려웠나요?")
 
-    with st.form("url_form"):
-        url = st.text_input("기사 URL", placeholder="경제 기사 주소를 붙여넣고 Enter", label_visibility="collapsed")
-        submitted = st.form_submit_button("읽기", type="primary")
+    # 둥근 네모 입력창: [URL 입력칸 | 말투 ▾ | ↑]  (st.chat_input에는 선택 상자를 못 넣어서 columns로)
+    with st.container(key="input_box"):
+        c_url, c_style, c_go = st.columns([6, 1.6, 0.55], vertical_alignment="center")
+        url = c_url.text_input("기사 URL", placeholder="경제 기사 URL을 붙여넣으세요",
+                               label_visibility="collapsed", key="url_input", on_change=_url_entered)
+        style_name = c_style.selectbox("말투", list(STYLES), index=_style_index(),
+                                       label_visibility="collapsed", key=state.STYLE)
+        clicked = c_go.button(":material/arrow_upward:", type="primary", help="읽기", key="read_btn")
 
-    style_name = st.selectbox(
-        "말투",
-        list(STYLES),
-        index=list(STYLES).index(DEFAULT_STYLE),
-        format_func=lambda s: f"{s} · {STYLES[s]}",
-        key=state.STYLE,
-    )
-
-    with st.expander("URL이 안 될 때: 기사 본문 직접 붙여넣기"):
-        pasted = st.text_area("기사 본문", height=150, label_visibility="collapsed")
+    st.button("URL이 안 되면 **본문 붙여넣기**", type="tertiary", key="paste_toggle", on_click=_toggle_paste)
+    if st.session_state.get(state.SHOW_PASTE):
+        pasted = st.text_area("기사 본문", height=150, placeholder="기사 본문을 붙여넣으세요")
         if st.button("붙여넣은 본문으로 읽기") and pasted.strip():
             run_analysis("text", pasted)
 
+    submit = clicked or st.session_state.pop("_submit_url", False)
+    open_url = st.session_state.pop("_open_url", None)
     # 로그인 후 돌아왔을 때 주소에 남은 URL로 복원 시도 (2번이 동작 여부 테스트)
     restore_url = st.query_params.get("url")
-    if submitted and url.strip():
+    if submit and url.strip():
         st.query_params["url"] = url.strip()
         run_analysis("url", url.strip())
+    elif open_url:
+        st.query_params["url"] = open_url
+        run_analysis("url", open_url)
     elif restore_url and state.ANALYSIS not in st.session_state:
         run_analysis("url", restore_url)
 
@@ -164,7 +223,7 @@ def save_to_vocab(term, article: Article):
 # ---- 페이지: 단어장 (화면 본문은 features/vocab.py, 2번) ------------------------
 
 def page_vocab():
-    st.header("📒 내 단어장")
+    st.header("내 단어장")
     email = vocab.require_login()
     if email:
         vocab.render_vocab_page(email)
@@ -173,7 +232,7 @@ def page_vocab():
 # ---- 페이지: 퀴즈 (화면 본문은 features/quiz.py, 4번) ---------------------------
 
 def page_quiz():
-    st.header("📝 금융 용어 퀴즈")
+    st.header("금융 용어 퀴즈")
     email = vocab.require_login()
     if email:
         quiz.render_quiz_page(email)
@@ -181,5 +240,5 @@ def page_quiz():
 
 # ---- 실행 --------------------------------------------------------------------
 
-PAGES = {"📰 뉴스 읽기": page_news, "📒 내 단어장": page_vocab, "📝 퀴즈": page_quiz}
+PAGES = {"news": page_news, "vocab": page_vocab, "quiz": page_quiz}
 PAGES[sidebar()]()

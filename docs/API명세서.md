@@ -14,7 +14,15 @@ app.py (화면)
 
 데이터 형식(`Article`, `Term` 등)은 전부 `core/schemas.py`에, `st.session_state` 키 이름은 `core/state.py`에 정의돼 있어요.
 
-**화면 함수 규칙 (D-18):** 각 기능의 화면 조각은 그 기능 파일에 `render_*` 함수로 만들고, `app.py`(3번)는 메뉴 이동과 배치만 합니다. 아래 표에서 "화면"이라고 적힌 함수가 그것이에요.
+**화면 함수 규칙 (D-18):** 각 기능의 화면 조각은 그 기능 파일에 `render_*` 함수로 만들고, `app.py`(3번)는 메뉴 이동과 배치만 합니다. 아래 표에서 "화면"이라고 적힌 함수가 그것이에요. 함수 이름과 입력은 지키고, 함수 **안의 화면 모양은 담당자 자유**입니다. 왼쪽 바·첫 화면·색·글꼴(틀)은 유지 (D-21).
+
+### core/theme.py · 조장 (공통 디자인)
+| 함수 | 설명 |
+|---|---|
+| `apply_theme()` | 공통 CSS 적용. `app.py`에서 `set_page_config` 다음 한 번 |
+| `logo(name)`, `section_label(text)`, `page_title(text)` | 왼쪽 바 로고, 왼쪽 바 작은 제목, 첫 화면 큰 제목 |
+| `user_badge(email)` | 로그인 후 이니셜 동그라미 + 이메일 |
+| `GREEN`, `GREEN_LIGHT`, `GREEN_DARK`, `TEXT`, `TEXT_BODY`, `TEXT_SUB`, `BORDER` | 화면명세서 색 (새 요소를 만들 때 사용) |
 
 ## ① 내부 함수 인터페이스
 

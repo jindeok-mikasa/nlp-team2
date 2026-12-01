@@ -6,7 +6,8 @@
 2. save_term / load_terms / delete_term 완성
 3. 구글 로그인 (st.login) 설정과 current_user_email()
 4. 로그인하고 돌아왔을 때 분석 결과가 사라지는 문제 테스트 및 해결
-5. 로그인 안내 창(request_login), 단어장 화면(render_vocab_page) 다듬기 → docs/화면명세서.md 03, 04
+5. 로그인 안내 창(request_login), 단어장 화면(render_vocab_page) 만들기 (화면 안쪽은 자유, 화면명세서 03·04는 참고 예시)
+   단, 왼쪽 아래 로그인 영역(render_login_box)은 틀이라 모양 유지 (D-21)
 6. 최근 읽은 뉴스(F-09): save_history / load_history Supabase 연결, 로그인 직후 한꺼번에 저장
 
 화면 함수(render_*, request_login, require_login)도 이 파일에 있습니다.
@@ -22,7 +23,7 @@ from datetime import datetime, timezone
 
 import streamlit as st
 
-from core import state
+from core import state, theme
 from core.schemas import Article, HistoryItem, Term, VocabItem
 from core.secrets import get_secret, has_secret
 
@@ -59,11 +60,14 @@ def logout():
 
 
 def render_login_box() -> None:
-    """왼쪽 바 맨 아래 로그인 영역 (화면명세서 공통 레이아웃)"""
+    """왼쪽 바 맨 아래 로그인 영역 (화면명세서 공통 레이아웃, 틀이라 모양 유지)
+    로그인 전: 안내 문구 + [구글로 로그인] / 로그인 후: 이니셜 동그라미 + 이메일 + [로그아웃]"""
     email = current_user_email()
     if email:
-        st.caption(f"로그인: {email}")
-        if login_configured() and st.button("로그아웃"):
+        c_user, c_out = st.columns([1.6, 1], vertical_alignment="center", gap="small")
+        with c_user:
+            theme.user_badge(email)
+        if login_configured() and c_out.button("로그아웃", key="logout_btn"):
             logout()
     else:
         st.caption("로그인하면 단어장과 퀴즈를 쓸 수 있어요.")
@@ -156,8 +160,8 @@ def _memory_book(user_email: str) -> dict:
 def render_vocab_page(user_email: str) -> None:
     """내 단어장 화면 본문 (화면명세서 04). 제목과 로그인 확인은 app.py가 먼저 합니다.
 
-    TODO(2번·3번): "저장한 단어 N개", 2열 카드, "출처: 기사 제목 ↗", 휴지통 아이콘,
-                   빈 상태의 [뉴스 읽으러 가기] 버튼
+    TODO(2번·3번): 화면은 자유롭게 (참고: 화면명세서 04의 "저장한 단어 N개", 2열 카드,
+                   "출처: 기사 제목 ↗", 휴지통 아이콘, 빈 상태의 [뉴스 읽으러 가기] 버튼)
     """
     try:
         items = load_terms(user_email)

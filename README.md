@@ -69,6 +69,7 @@ nlp-team2/
 │   ├── config.py           # 말투 목록, 용어 개수, 퀴즈 문항 수, 모델 이름
 │   ├── llm.py              # Gemini 호출은 전부 여기로
 │   ├── state.py            # st.session_state 키 이름 (팀 공통 약속)
+│   ├── theme.py            # 공통 디자인 CSS (왼쪽 바·첫 화면 입력창, 틀)
 │   └── secrets.py          # 비밀값 읽기 도우미
 ├── features/
 │   ├── summary.py          # ① 1번
@@ -81,6 +82,7 @@ nlp-team2/
 ├── sql/                    # Supabase 테이블 (vocab, read_history)
 ├── docs/                   # 기능·화면·API·DB 명세서
 ├── CLAUDE.md               # Claude Code 작업 규칙
+├── .streamlit/config.toml  # 색·글꼴·Deploy 버튼 숨김 (틀)
 ├── .streamlit/secrets.toml.example
 └── requirements.txt
 ```
