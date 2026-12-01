@@ -170,7 +170,7 @@ streamlit run app.py
 1. **자기 파일만 수정**하기. 다른 사람 파일이나 `core/`를 고쳐야 하면 디스코드에 먼저 말하기
 2. **Gemini 호출은 `core/llm.py`의 `generate_text` / `generate_json`만** 사용하기
 3. **`.streamlit/secrets.toml`은 절대 커밋하지 않기** (API 키 유출 → 요금 폭탄)
-4. 작업 전 `git pull`, 작업 후 `git add` → `git commit -m "[1번] 요약 프롬프트 v2"` → `git push`
+4. **`main`에 직접 push 금지.** 내 브랜치(`member1`~`member4`)에서 작업 → `git push -u origin member1` → GitHub에서 PR → 조장이 확인 후 합침 ([시작하기 6번](docs/시작하기.md), D-22)
 5. 프롬프트를 바꾸면 `prompts/`에 기록 남기기
 6. 디스코드에 매일 한 줄: **오늘 한 일 / 막힌 것** (PPT 참여도 근거)
 
