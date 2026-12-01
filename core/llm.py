@@ -24,7 +24,8 @@ class LLMError(Exception):
 
 
 class LLMQuotaError(LLMError):
-    """무료 한도 초과(429). LLMError의 한 종류라서 `except LLMError`로도 잡힙니다.
+    """한도 초과(429). 나면 조장에게 알리기 → 조장이 결제(유료 등급)로 전환 (D-20)
+    LLMError의 한 종류라서 `except LLMError`로도 잡힙니다.
     화면에서 따로 안내하고 싶으면 `except LLMQuotaError`를 먼저 쓰세요."""
 
 
@@ -64,7 +65,7 @@ def _call(prompt: str, system: str | None, temperature: float, as_json: bool) ->
         )
     except Exception as e:  # 네트워크 오류, 한도 초과(429), 잘못된 모델 이름 등
         if _is_quota_error(e):
-            raise LLMQuotaError(f"Gemini 무료 한도를 넘었어요: {e}") from e
+            raise LLMQuotaError(f"Gemini 사용량 한도를 넘었어요. 조장에게 알려 주세요: {e}") from e
         raise LLMError(f"Gemini 호출 실패: {e}") from e
 
     if not response.text:

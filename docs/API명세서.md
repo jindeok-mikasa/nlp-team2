@@ -96,9 +96,9 @@ app.py (화면)
 - 라이브러리: `google-genai`
 - 모델: `secrets.toml`의 `GEMINI_MODEL` (없으면 `core/config.py`의 기본값). Google AI Studio에 표시된 이름 사용
 - 규칙: **반드시 `core/llm.py`를 통해서만 호출** (각자 다른 방식으로 부르면 합칠 때 꼬임)
-- 키: 조장 키 하나를 팀원 개발용·배포 앱이 함께 사용 (D-20). 한도 초과가 잦으면 그 팀원만 각자 무료 키로 교체
-- 한도: 무료 등급은 프로젝트별 한도라 4명이 같은 키의 한도를 나눠 씀 → 캐시 활용, UI 작업은 키 없이 `[연습용]`으로. 하루 한도는 태평양 시간 자정(한국 시간 오후 4~5시)에 초기화
-- 오류 처리: 네트워크 오류, 잘못된 모델 이름 → `LLMError` → 화면에 "잠시 후 다시 시도" / 429(한도 초과) → `LLMQuotaError` → "오늘 사용량을 다 썼어요" 같은 별도 문구
+- 키: 조장 키 하나를 팀원 개발용·배포 앱이 함께 사용 (D-20)
+- 한도: 처음엔 무료 등급(4명이 같은 한도를 나눠 씀, 하루 한도는 한국 시간 오후 4~5시에 초기화). 한도 초과(`LLMQuotaError`)가 나면 조장에게 알림 → 조장이 결제(유료 등급)로 전환, 키는 그대로
+- 오류 처리: 네트워크 오류, 잘못된 모델 이름 → `LLMError` → 화면에 "잠시 후 다시 시도" / 429(한도 초과) → `LLMQuotaError` → "사용량 한도를 넘었어요. 조장에게 알려 주세요" 같은 별도 문구
 
 ### Supabase
 - 라이브러리: `supabase`
@@ -111,4 +111,5 @@ app.py (화면)
 - 설정: `.streamlit/secrets.toml`의 `[auth]` (redirect_uri, cookie_secret, client_id, client_secret, server_metadata_url)
 - 구글 클라우드: 조장 개인 계정의 프로젝트 `dondok-516404` → Google 인증 플랫폼, 웹 클라이언트 `dondok-streamlit`, 외부·테스트 모드 (12/1 생성, localhost 로그인 확인)
 - 리디렉션 주소: 개발 `http://localhost:8501/oauth2callback`(등록됨), 배포 `https://<앱주소>.streamlit.app/oauth2callback`(배포 때 추가). 콘솔에는 둘 다 등록하고, `[auth].redirect_uri`는 실행하는 곳에 맞게 하나만 씀 (각자 컴퓨터 = localhost, Streamlit Cloud Secrets = 배포 주소)
-- 구글 클라우드 OAuth 동의 화면이 "테스트" 상태면 **등록한 테스트 사용자만 로그인 가능** → 팀원·시연 계정 등록
+- 구글 클라우드 OAuth 동의 화면이 "테스트" 상태면 **등록한 테스트 사용자만 로그인 가능**(최대 100명) → 개발 중엔 팀원·시연 계정 등록
+- 일반 공개: 배포 후 브랜딩(홈페이지·개인정보처리방침 URL)을 채우고 [앱 게시]로 "프로덕션" 전환 → 모든 구글 계정 로그인 가능 (`docs/시작하기.md` 배포 체크리스트 5번)
