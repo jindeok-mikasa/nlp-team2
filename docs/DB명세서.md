@@ -1,8 +1,9 @@
 # DB명세서 (Supabase / PostgreSQL)
 
 - 사용자 구분: 구글 로그인 이메일(`user_email`). 별도 회원 테이블 없음
-- 테이블 생성: Supabase → SQL Editor에서 `sql/*.sql` 실행 (2번)
-- 접속 정보: `SUPABASE_URL`, `SUPABASE_KEY` (secrets.toml, 절대 커밋 금지)
+- 프로젝트: Supabase 조직 `dondok` / 프로젝트 `dondok` (서울 `ap-northeast-2`, 무료 플랜). 2026-12-01 조장이 생성, 두 테이블 생성 완료
+- 테이블 생성: Supabase → SQL Editor에서 `sql/*.sql` 실행 (구조를 바꿀 때는 2번이 SQL 파일을 고치고 같은 내용을 실행)
+- 접속 정보: `SUPABASE_URL`, `SUPABASE_KEY` (secrets.toml, 절대 커밋 금지). `SUPABASE_KEY`는 **secret 키**(`sb_secret_...`). publishable 키로는 RLS 때문에 읽기·쓰기가 막힘
 - 코드에서 접근: `features/vocab.py`만 Supabase를 직접 부름. 다른 기능은 vocab.py의 함수를 사용
 
 ## vocab — 단어장 (`sql/vocab.sql`)
@@ -46,4 +47,6 @@
 
 ## 보안 메모
 - 키는 서버(Streamlit)에서만 사용, 브라우저에 노출되지 않음
-- 수업 프로젝트 범위에서는 RLS(행 단위 보안)를 생략. 발표 때 "실제 서비스라면 RLS 적용" 한계로 언급
+- 두 테이블 모두 RLS(행 단위 보안)를 **켜고 정책은 만들지 않음** → 공개(publishable) 키로는 아무것도 못 하고, 서버의 secret 키만 접근 가능. 코드 변경 없이 키가 새어도 피해를 줄임
+- 사용자별로 자기 행만 보게 하는 정책은 만들지 않음 (구글 로그인을 Supabase Auth가 아니라 `st.login()`으로 하므로). 앱 코드가 `user_email`로 걸러서 보여줌 → 발표 때 "실제 서비스라면 사용자별 RLS 정책 적용" 한계로 언급
+- 무료 프로젝트는 7일 동안 사용이 없으면 일시 중지됨 → 12/13 리허설 때 대시보드에서 상태 확인
