@@ -1,4 +1,6 @@
-streamlit>=1.45
-google-genai
-supabase
-trafilatura
+# 2026-12-01 조장이 Python 3.13·3.14에서 설치·실행 확인한 버전으로 고정
+# 버전을 바꾸거나 새 라이브러리를 추가하려면 조장과 먼저 상의
+streamlit==1.67.0
+google-genai==3.6.1
+supabase==2.34.1
+trafilatura==2.4.0

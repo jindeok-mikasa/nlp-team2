@@ -16,6 +16,9 @@ session_state 키 이름은 core/state.py의 상수를 씁니다.
       → [단어장에 저장] 누를 때 로그인 → 단어장 / 퀴즈
 """
 
+import hashlib
+from pathlib import Path
+
 import streamlit as st
 
 from core import llm, state, theme
@@ -29,7 +32,19 @@ theme.apply_theme()
 
 # ---- 분석 (캐시) -------------------------------------------------------------
 # 같은 URL/본문은 API를 다시 부르지 않습니다.
-# 로그인하고 돌아와서 같은 URL을 넣으면 바로 결과가 나옵니다.
+# 단, 요약·용어·말투 코드(프롬프트)를 고치면 캐시가 자동으로 새로 계산됩니다 (_prompt_version).
+
+_PROMPT_FILES = ["features/summary.py", "features/terms.py", "features/style.py", "core/llm.py", "core/config.py"]
+
+
+def _prompt_version() -> str:
+    """프롬프트가 들어 있는 파일 내용의 지문. 파일을 고치면 값이 바뀌어 캐시가 무효화됨"""
+    root = Path(__file__).parent
+    h = hashlib.sha256()
+    for name in _PROMPT_FILES:
+        h.update((root / name).read_bytes())
+    return h.hexdigest()[:12]
+
 
 def _analyze(article: Article) -> AnalysisResult:
     return {
@@ -40,17 +55,17 @@ def _analyze(article: Article) -> AnalysisResult:
 
 
 @st.cache_data(show_spinner=False, ttl=60 * 60 * 24)
-def analyze_url(url: str) -> AnalysisResult:
+def analyze_url(url: str, version: str) -> AnalysisResult:
     return _analyze(summary.fetch_article(url))
 
 
 @st.cache_data(show_spinner=False, ttl=60 * 60 * 24)
-def analyze_text(text: str) -> AnalysisResult:
+def analyze_text(text: str, version: str) -> AnalysisResult:
     return _analyze(summary.article_from_text(text))
 
 
 @st.cache_data(show_spinner=False, ttl=60 * 60 * 24)
-def styled_result(analysis: AnalysisResult, style_name: str) -> StyledResult:
+def styled_result(analysis: AnalysisResult, style_name: str, version: str) -> StyledResult:
     # 말투를 바꿀 때는 이것만 다시 실행됩니다 (요약·용어 추출은 다시 안 함)
     return style.convert_style(analysis["summary"], analysis["terms"], style_name)
 
@@ -58,13 +73,20 @@ def styled_result(analysis: AnalysisResult, style_name: str) -> StyledResult:
 def run_analysis(kind: str, value: str):
     with st.spinner("기사를 읽고 있어요..."):
         try:
-            result = analyze_url(value) if kind == "url" else analyze_text(value)
+            version = _prompt_version()
+            result = analyze_url(value, version) if kind == "url" else analyze_text(value, version)
         except summary.ArticleFetchError as e:
             st.error(f"기사 본문을 가져오지 못했어요. 'URL이 안 되면 본문 붙여넣기'를 이용해 주세요. ({e})")
             st.session_state[state.SHOW_PASTE] = True
             return
+        except llm.LLMQuotaError as e:
+            st.error(f"Gemini 사용량 한도를 넘었어요. 조장에게 알려 주세요. ({e})")
+            return
         except llm.LLMError as e:
             st.error(f"AI 응답에 문제가 생겼어요. 잠시 후 다시 시도해 주세요. ({e})")
+            return
+        except Exception as e:  # 그 밖의 예상 못한 오류 (네트워크, 답 형식 등) → 화면이 멈추지 않게
+            st.error(f"기사를 분석하다가 문제가 생겼어요. 본문 붙여넣기로 다시 해 보거나 디스코드에 알려 주세요. ({type(e).__name__}: {e})")
             return
     st.session_state[state.ANALYSIS] = result
     st.session_state[state.SHOW_PASTE] = False  # 다 읽었으면 붙여넣기 칸은 접기
@@ -173,9 +195,12 @@ def page_news():
 def show_result(analysis: AnalysisResult, style_name: str):
     try:
         with st.spinner(f"'{style_name}' 말투로 바꾸는 중..."):
-            result = styled_result(analysis, style_name)
+            result = styled_result(analysis, style_name, _prompt_version())
     except llm.LLMError as e:
         st.error(f"말투 변환에 실패했어요. ({e})")
+        return
+    except Exception as e:  # 예상 못한 오류에도 화면이 멈추지 않게
+        st.error(f"말투를 바꾸다가 문제가 생겼어요. ({type(e).__name__}: {e})")
         return
 
     article = analysis["article"]

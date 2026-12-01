@@ -19,3 +19,7 @@ secondaryBackgroundColor = "#FFFFFF"
 [client]
 # 오른쪽 위 Deploy 버튼 등 개발자용 메뉴 숨기기
 toolbarMode = "minimal"
+
+[server]
+# 코드를 저장하면 브라우저 화면이 자동으로 다시 실행됨 (개발 편의)
+runOnSave = true
