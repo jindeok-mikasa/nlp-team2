@@ -8,7 +8,7 @@
 - `docs/시작하기.md` — 설치·실행·Git 흐름, 담당별 첫 할 일 (작업자가 처음이라면 이 순서로 안내)
 - `docs/기능명세서.md` — 기능 ID, 담당, 입출력, 예외, 검증 방법
 - `docs/화면명세서.md` — 화면 구성과 문구 (공통 레이아웃·첫 화면은 **유지**, 02~05 화면 안쪽은 **참고용**)
-- `docs/API명세서.md` — 모듈 간 함수 인터페이스, Gemini·Supabase·구글 로그인 사용 규칙
+- `docs/API명세서.md` — 모듈 간 함수 인터페이스, Gemini·Supabase·로그인 사용 규칙
 - `docs/DB명세서.md` — Supabase 테이블
 - `core/schemas.py` — 기능 사이 데이터 형식 (팀 공통 약속)
 - `core/state.py` — `st.session_state` 키 이름 (팀 공통 약속)
@@ -41,11 +41,11 @@ streamlit run app.py
 ```
 
 ## 기술 스택
-Python 3.11 이상(배포는 3.11) · Streamlit 1.45 이상 · Gemini API(`google-genai`) · Supabase(`supabase`) · Streamlit `st.login()` 구글 로그인(`Authlib`) · 본문 추출 `trafilatura` · 배포 Streamlit Community Cloud
-사용하지 않음: React, Node.js, Supabase Auth
+Python 3.11 이상 · Streamlit 1.45 이상 · Gemini API(`google-genai`) · Supabase(`supabase`) · 본문 추출 `trafilatura` · **배포 안 함, 로컬(localhost) 실행·시연** (D-24)
+사용하지 않음: React, Node.js, Supabase Auth, 구글 로그인(`st.login()`), Streamlit Cloud 배포
 
 ## 알려진 주의점
-- `st.login()`으로 구글에 갔다 오면 `st.session_state`가 지워질 수 있음 → 결과·최근 읽은 뉴스·누르려던 용어 복원 방법 필요 (2번)
+- 로그인은 로컬 시연용 (D-24): [로그인] = `DEV_USER_EMAIL`로 로그인. 구글 로그인·OAuth·배포 관련 작업은 하지 않는다
 - `st.chat_input`에는 선택 상자를 넣을 수 없음 → 컨테이너 + `st.columns`로 입력칸·말투·버튼 배치 (3번)
 - 말투 변환 시 숫자·금리·날짜가 바뀌면 안 됨 (3번 검증)
 - 기사 본문은 DB나 GitHub에 저장하지 않는다 (저작권). URL과 제목만.

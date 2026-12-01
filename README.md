@@ -17,7 +17,7 @@
 | [의사결정 기록](docs/의사결정기록.md) | 왜 이렇게 정했는지 (주제, 말투, Streamlit, Gemini, Supabase, 로그인 등) |
 | [기능명세서](docs/기능명세서.md) | 기능 ID(F-01~F-10), 담당, 입출력, 예외, 검증 |
 | [화면명세서](docs/화면명세서.md) | 화면 5개 구성과 문구 (원본: Claude Design 캔버스) |
-| [API명세서](docs/API명세서.md) | 모듈 간 함수 인터페이스, Gemini·Supabase·구글 로그인 규칙 |
+| [API명세서](docs/API명세서.md) | 모듈 간 함수 인터페이스, Gemini·Supabase·로그인 규칙 |
 | [DB명세서](docs/DB명세서.md) | Supabase `vocab`, `read_history` 테이블 |
 | [CLAUDE.md](CLAUDE.md) | Claude Code 작업 규칙 (자동으로 읽힘) |
 
@@ -30,7 +30,7 @@
    ↓ Enter
 ① 3줄 요약 + ② 금융 용어 설명
    ↓ 말투를 바꾸면 → ③ 같은 결과를 새 말투로 (요약·용어는 다시 안 만듦)
-   ↓ [단어장에 저장] → 로그인 안 했으면 이때 구글 로그인
+   ↓ [단어장에 저장] → 로그인 안 했으면 이때 로그인 (시연용)
 📒 내 단어장  /  📝 퀴즈 (로그인 필요)
 ```
 
@@ -41,10 +41,10 @@
 | 담당 | 기능 | 작업 파일 |
 |---|---|---|
 | 1번 | 기사 요약 (URL 본문 추출, 전처리, 3줄 요약) | `features/summary.py`, `prompts/summary.md` |
-| 2번 | 금융 용어 정리 + 단어장 + 구글 로그인 + 최근 읽은 뉴스 저장 (+ 로그인·단어장 화면 함수) | `features/terms.py`, `features/vocab.py`, `sql/`, `prompts/terms.md` |
+| 2번 | 금융 용어 정리 + 단어장 + 로그인 + 최근 읽은 뉴스 저장 (+ 로그인·단어장 화면 함수) | `features/terms.py`, `features/vocab.py`, `sql/`, `prompts/terms.md` |
 | 3번 | 말투 변환 + 전체 화면 배치 (메뉴, 왼쪽 바, 뉴스 읽기 화면) | `features/style.py`, `app.py`, `prompts/style.md` |
 | 4번 | 금융 상식 퀴즈 (+ 퀴즈 화면 함수) | `features/quiz.py`, `prompts/quiz.md` |
-| 조장 | 공통 뼈대, 데이터 형식, 명세서, 배포, 제출 | `core/`, `docs/`, `README.md`, `CLAUDE.md`, `requirements.txt`, `prompts/README.md`, `.streamlit/secrets.toml.example` |
+| 조장 | 공통 뼈대, 데이터 형식, 명세서, 시연 준비, 제출 | `core/`, `docs/`, `README.md`, `CLAUDE.md`, `requirements.txt`, `prompts/README.md`, `.streamlit/secrets.toml.example` |
 
 > 공통 테스트 기사 `data/test_articles.csv`는 1번과 조장이 함께 채워요.
 > 각 기능의 화면 조각은 **자기 기능 파일의 함수**로 만들고, `app.py`(3번)는 불러서 배치만 해요. ([D-18](docs/의사결정기록.md))
@@ -55,9 +55,9 @@
 |---|---|
 | 언어 / 화면 | Python 3.11, Streamlit |
 | LLM | Google Gemini API (`google-genai`) |
-| 로그인 | Streamlit `st.login()` + 구글 |
+| 로그인 | 로컬 시연용 ([로그인] → `DEV_USER_EMAIL`), 구글 로그인 없음 (D-24) |
 | 데이터베이스 | Supabase (단어장) |
-| 배포 | Streamlit Community Cloud |
+| 실행·시연 | 각자 컴퓨터에서 `streamlit run app.py` (localhost, 배포 안 함) |
 
 ## 4. 폴더 구조
 
@@ -111,7 +111,7 @@ streamlit run app.py
 - **Gemini 키는 조장 키 하나를 팀이 같이 써요** ([D-20](docs/의사결정기록.md)). 지금은 무료 등급이라, "한도 초과"(429) 오류가 나면 디스코드로 조장에게 알려 주세요. 조장이 결제(유료 등급)로 바꿔요.
 - **키가 없어도 실행돼요.** `[연습용]` 가짜 데이터로 화면이 떠서 UI 작업을 먼저 할 수 있어요.
 - **키를 넣으면** 1번이 URL 추출을 완성하기 전까지 URL 입력은 실패해요. 그동안은 **"본문 직접 붙여넣기"**로 진짜 요약을 확인하세요.
-- 로그인이 완성되기 전에는 `DEV_USER_EMAIL = "test@test.com"`으로 로그인한 것처럼 개발해요. (구글 로그인을 시험할 때와 배포할 때는 지우기)
+- 앱 왼쪽 아래 [로그인]을 누르면 `secrets.toml`의 `DEV_USER_EMAIL`로 로그인돼요. 배포하지 않는 프로젝트라 구글 로그인은 없어요 (D-24).
 
 ## 6. 데이터 형식 ⭐
 
@@ -180,8 +180,8 @@ streamlit run app.py
 | 날짜 | 목표 |
 |---|---|
 | ~12/2 | 개발 환경 설치, 조장에게 Gemini 키 받기, 각자 파일 확인 |
-| ~12/7 | 첫 동작 버전 (URL → 요약 + 용어 설명), 로그인 연결, 첫 배포 |
+| ~12/7 | 첫 동작 버전 (URL → 요약 + 용어 설명), 단어장 연결 |
 | ~12/10 | 프롬프트 v1→v3 개선, 말투 변경·단어장·퀴즈 연결 |
 | ~12/12 | PPT, 시연 영상 (3분 이내) |
-| 12/13 | 리허설 (배포 주소에서 로그인·단어장 확인) |
+| 12/13 | 리허설 (발표용 컴퓨터 localhost에서 전체 흐름 확인) |
 | **12/14** | **오후 1시 제출 · 오후 3시 발표** |

@@ -160,16 +160,10 @@ def page_news():
 
     submit = clicked or st.session_state.pop("_submit_url", False)
     open_url = st.session_state.pop("_open_url", None)
-    # 로그인 후 돌아왔을 때 주소에 남은 URL로 복원 시도 (2번이 동작 여부 테스트)
-    restore_url = st.query_params.get("url")
     if submit and url.strip():
-        st.query_params["url"] = url.strip()
         run_analysis("url", url.strip())
     elif open_url:
-        st.query_params["url"] = open_url
         run_analysis("url", open_url)
-    elif restore_url and state.ANALYSIS not in st.session_state:
-        run_analysis("url", restore_url)
 
     analysis = st.session_state.get(state.ANALYSIS)
     if analysis:
@@ -210,7 +204,7 @@ def save_to_vocab(term, article: Article):
         return
     email = vocab.current_user_email()
     if not email:
-        vocab.request_login(term, article)  # 2번: 로그인 안내 창
+        vocab.request_login(term, article)  # 2번: 로그인 안내 창 (로그인하고 바로 저장)
         return
     try:
         # 단어장에는 정확한 원본 설명을 저장

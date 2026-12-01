@@ -1,6 +1,6 @@
 # API명세서
 
-우리 서비스는 따로 REST API 서버를 만들지 않아요. Streamlit 앱(`app.py`)이 각 기능 모듈의 **Python 함수**를 직접 부르고, 기능 모듈이 외부 API(Gemini, Supabase, 구글 로그인)를 부릅니다.
+우리 서비스는 따로 REST API 서버를 만들지 않아요. Streamlit 앱(`app.py`)이 각 기능 모듈의 **Python 함수**를 직접 부르고, 기능 모듈이 외부 API(Gemini, Supabase)를 부릅니다. 로그인은 외부 서비스 없이 로컬 시연용입니다(D-24).
 그래서 이 문서는 **① 팀 내부 함수 인터페이스**와 **② 외부 API 사용 규칙**을 정리합니다.
 
 ```
@@ -9,7 +9,7 @@ app.py (화면)
  ├─ features/terms.py   ─┼─ core/llm.py ── Gemini API
  ├─ features/style.py   ─┤
  ├─ features/quiz.py    ─┘
- └─ features/vocab.py ───── Supabase / st.login (구글)
+ └─ features/vocab.py ───── Supabase (+ 시연용 로그인)
 ```
 
 데이터 형식(`Article`, `Term` 등)은 전부 `core/schemas.py`에, `st.session_state` 키 이름은 `core/state.py`에 정의돼 있어요.
@@ -48,8 +48,8 @@ app.py (화면)
 | 함수 | 입력 | 출력 | 비고 |
 |---|---|---|---|
 | `current_user_email()` | | `str \| None` | 로그인 안 했으면 None |
-| `login_configured()` | | `bool` | secrets에 `[auth]`가 있는지 |
-| `start_login()` / `logout()` | | | `st.login()` / `st.logout()` |
+| `demo_email()` | | `str` | [로그인]을 누르면 쓸 이메일 (`DEV_USER_EMAIL`, 없으면 test@test.com) |
+| `start_login()` / `logout()` | | `str` / | 시연용 로그인·로그아웃 (`state.USER`). 로그인 때 읽은 뉴스 한꺼번에 저장 |
 | `save_term(user_email, term, article_url="", article_title="")` | `Term` 원본 | | vocab upsert |
 | `load_terms(user_email)` | | `list[VocabItem]` | 최근 저장 순 |
 | `delete_term(user_email, term)` | 용어 이름 | | |
@@ -60,7 +60,7 @@ app.py (화면)
 | `load_history(user_email)` | 이메일 또는 None | `list[HistoryItem]` | 최근 읽은 순 20개 *(Supabase 부분 2번 구현 예정)* |
 | `render_login_box()` | | | **화면** 왼쪽 바 맨 아래 로그인 영역 |
 | `require_login()` | | `str \| None` | **화면** 로그인 안 했으면 안내 + 버튼, None 반환 |
-| `request_login(term, article)` | `Term`, `Article` | | **화면** 로그인 전 [단어장에 저장] → 안내 창(화면명세서 03), 누르려던 용어를 `state.PENDING_TERM`에 보관 |
+| `request_login(term, article)` | `Term`, `Article` | | **화면** 로그인 전 [단어장에 저장] → 안내 창(`st.dialog`, 화면명세서 03). [로그인하고 저장] / [나중에 할게요] |
 | `render_vocab_page(user_email)` | | | **화면** 내 단어장 본문(화면명세서 04) |
 
 ### features/quiz.py · 4번
@@ -101,7 +101,7 @@ app.py (화면)
 | `ANALYSIS` | `AnalysisResult` | 3번 (2번이 로그인 후 복원) |
 | `STYLE` | `Style` | 3번 |
 | `HISTORY` | `list[HistoryItem]` | 2번 (3번이 표시) |
-| `PENDING_TERM` | `{"term": Term, "article": Article}` | 2번 |
+| `USER` | 로그인한 이메일 `str` (없으면 로그인 전) | 2번 |
 | `MEMORY_VOCAB` | `{email: {term: VocabItem}}` | 2번 (Supabase 설정 전) |
 | `QUIZ`, `QUIZ_ID`, `QUIZ_GRADED` | `list[QuizItem]`, `int`, `bool` | 4번 |
 
@@ -111,7 +111,7 @@ app.py (화면)
 - 라이브러리: `google-genai`
 - 모델: `secrets.toml`의 `GEMINI_MODEL` (없으면 `core/config.py`의 기본값). Google AI Studio에 표시된 이름 사용
 - 규칙: **반드시 `core/llm.py`를 통해서만 호출** (각자 다른 방식으로 부르면 합칠 때 꼬임)
-- 키: 조장 키 하나를 팀원 개발용·배포 앱이 함께 사용 (D-20)
+- 키: 조장 키 하나를 팀원 모두 함께 사용 (D-20)
 - 한도: 처음엔 무료 등급(4명이 같은 한도를 나눠 씀, 하루 한도는 한국 시간 오후 4~5시에 초기화). 한도 초과(`LLMQuotaError`)가 나면 조장에게 알림 → 조장이 결제(유료 등급)로 전환, 키는 그대로
 - 오류 처리: 네트워크 오류, 잘못된 모델 이름 → `LLMError` → 화면에 "잠시 후 다시 시도" / 429(한도 초과) → `LLMQuotaError` → "사용량 한도를 넘었어요. 조장에게 알려 주세요" 같은 별도 문구
 
@@ -120,11 +120,7 @@ app.py (화면)
 - 테이블: `vocab`, `read_history` (`docs/DB명세서.md`)
 - 오류 시 앱이 멈추지 않게 `try/except`, 단어장 영역에만 오류 문구 표시
 
-### 구글 로그인 (Streamlit 내장)
-- `st.login()`, `st.logout()`, `st.user.is_logged_in`, `st.user.email`, `st.user.name`
-- 필요 패키지: `Authlib`
-- 설정: `.streamlit/secrets.toml`의 `[auth]` (redirect_uri, cookie_secret, client_id, client_secret, server_metadata_url)
-- 구글 클라우드: 조장 개인 계정의 프로젝트 `dondok-516404` → Google 인증 플랫폼, 웹 클라이언트 `dondok-streamlit`, 외부·테스트 모드 (12/1 생성, localhost 로그인 확인)
-- 리디렉션 주소: 개발 `http://localhost:8501/oauth2callback`(등록됨), 배포 `https://<앱주소>.streamlit.app/oauth2callback`(배포 때 추가). 콘솔에는 둘 다 등록하고, `[auth].redirect_uri`는 실행하는 곳에 맞게 하나만 씀 (각자 컴퓨터 = localhost, Streamlit Cloud Secrets = 배포 주소)
-- 구글 클라우드 OAuth 동의 화면이 "테스트" 상태면 **등록한 테스트 사용자만 로그인 가능**(최대 100명) → 개발 중엔 팀원·시연 계정 등록
-- 일반 공개: 배포 후 브랜딩(홈페이지·개인정보처리방침 URL)을 채우고 [앱 게시]로 "프로덕션" 전환 → 모든 구글 계정 로그인 가능 (`docs/시작하기.md` 배포 체크리스트 5번)
+### 로그인 (로컬 시연용, D-24)
+- 배포하지 않으므로 구글 로그인(`st.login()`, OAuth)은 쓰지 않음. `features/vocab.py`의 `start_login()` / `logout()`만 사용
+- [로그인] = `secrets.toml`의 `DEV_USER_EMAIL`로 로그인. 화면을 켜 둔 동안만 유지
+- 참고: 구글 OAuth 클라이언트(조장 개인 계정 `dondok-516404`)는 만들어 localhost 로그인까지 확인했지만 사용하지 않음 (발표 때 "실제 서비스라면" 한계로 언급)

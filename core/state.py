@@ -16,8 +16,8 @@ SHOW_PASTE = "show_paste"      # "본문 붙여넣기" 입력칸을 펼쳤는지
 STYLE = "style"                # 말투 선택 상자의 값 (Style)
 
 # ② 로그인·단어장·최근 읽은 뉴스 (2번) ----------------------------------------
+USER = "user_email"            # 로그인한 이메일 (로컬 시연용 로그인, D-24). 없으면 로그인 전
 HISTORY = "read_history"       # 로그인 전에 읽은 기사 목록 list[HistoryItem]
-PENDING_TERM = "pending_term"  # 로그인 전에 [단어장에 저장]을 누른 용어 {"term": Term, "article": Article}
 MEMORY_VOCAB = "_memory_vocab"  # Supabase 설정 전 연습용 단어장 {email: {term: VocabItem}}
 
 # ④ 퀴즈 (4번) ---------------------------------------------------------------

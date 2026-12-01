@@ -4,17 +4,16 @@
 할 일
 1. Supabase 연결 (sql/vocab.sql, sql/read_history.sql로 테이블 만들기)
 2. save_term / load_terms / delete_term 완성
-3. 구글 로그인 (st.login) 설정과 current_user_email()
-4. 로그인하고 돌아왔을 때 분석 결과가 사라지는 문제 테스트 및 해결
-5. 로그인 안내 창(request_login), 단어장 화면(render_vocab_page) 만들기 (화면 안쪽은 자유, 화면명세서 03·04는 참고 예시)
+3. 로그인은 로컬 시연용으로 이미 동작 (D-24: 배포 안 함 → 구글 로그인 없음)
+4. (없음 — 구글로 갔다 오는 과정이 없어서 화면 기억이 지워지는 문제도 없음)
+5. 로그인 안내 창(request_login), 단어장 화면(render_vocab_page) 다듬기 (화면 안쪽은 자유, 화면명세서 03·04는 참고 예시)
    단, 왼쪽 아래 로그인 영역(render_login_box)은 틀이라 모양 유지 (D-21)
 6. 최근 읽은 뉴스(F-09): save_history / load_history Supabase 연결, 로그인 직후 한꺼번에 저장
 
 화면 함수(render_*, request_login, require_login)도 이 파일에 있습니다.
 app.py(3번)는 이 함수들을 불러서 배치만 합니다. → docs/의사결정기록.md D-18
 
-로그인 설정 전에는 secrets.toml에 DEV_USER_EMAIL = "test@test.com"을 넣으면
-로그인한 것처럼 동작합니다.
+[로그인]을 누르면 secrets.toml의 DEV_USER_EMAIL(없으면 test@test.com)로 로그인합니다.
 Supabase 설정 전에는 화면을 켜 둔 동안만 단어장·읽은 목록이 유지됩니다(연습 모드).
 """
 
@@ -27,38 +26,34 @@ from core import state, theme
 from core.schemas import Article, HistoryItem, Term, VocabItem
 from core.secrets import get_secret, has_secret
 
-# ---- 로그인 ---------------------------------------------------------------
+# ---- 로그인 (로컬 시연용, D-24) --------------------------------------------
+# 이 프로젝트는 배포하지 않고 각자 컴퓨터(localhost)에서 실행·시연합니다.
+# 그래서 구글 로그인 없이, [로그인]을 누르면 secrets.toml의 DEV_USER_EMAIL로 로그인한 것처럼 동작합니다.
+# 로그인 상태는 화면을 켜 둔 동안만 유지 (새로고침하면 다시 로그인). 단어장은 이메일별로 Supabase에 저장.
+
+DEFAULT_DEMO_EMAIL = "test@test.com"
 
 
-def login_configured() -> bool:
-    return bool(get_secret("auth"))
-
-
-def is_dev_login() -> bool:
-    """secrets.toml의 DEV_USER_EMAIL로 로그인한 것처럼 동작 중인지 (개발용, 로그아웃 불가)"""
-    return bool(get_secret("DEV_USER_EMAIL"))
+def demo_email() -> str:
+    """[로그인]을 누르면 쓸 이메일. secrets.toml의 DEV_USER_EMAIL (없으면 test@test.com)"""
+    return get_secret("DEV_USER_EMAIL") or DEFAULT_DEMO_EMAIL
 
 
 def current_user_email() -> str | None:
     """로그인한 사용자 이메일. 로그인 안 했으면 None."""
-    dev = get_secret("DEV_USER_EMAIL")
-    if dev:
-        return dev
-    if login_configured() and st.user.is_logged_in:
-        return st.user.email
-    return None
+    return st.session_state.get(state.USER)
 
 
-def start_login():
-    if login_configured():
-        st.login()
-    else:
-        st.warning("구글 로그인이 아직 설정되지 않았어요. secrets.toml의 [auth]를 채워 주세요.")
+def start_login() -> str:
+    """로그인 처리. 로그인 전에 읽은 뉴스 목록도 이때 한꺼번에 저장 (D-09)"""
+    email = demo_email()
+    st.session_state[state.USER] = email
+    save_history(email, _session_history())
+    return email
 
 
-def logout():
-    if login_configured():
-        st.logout()
+def logout() -> None:
+    st.session_state.pop(state.USER, None)
 
 
 # ---- 로그인 화면 조각 (app.py가 불러서 배치) ----------------------------------
@@ -66,22 +61,16 @@ def logout():
 
 def render_login_box() -> None:
     """왼쪽 바 맨 아래 로그인 영역 (화면명세서 공통 레이아웃, 틀이라 모양 유지)
-    로그인 전: 안내 문구 + [구글로 로그인] / 로그인 후: 이니셜 동그라미 + 이메일 + [로그아웃]"""
+    로그인 전: 안내 문구 + [로그인] / 로그인 후: 이니셜 동그라미 + 이메일 + [로그아웃]"""
     email = current_user_email()
     if email:
         c_user, c_out = st.columns([1.6, 1], vertical_alignment="center", gap="small")
         with c_user:
             theme.user_badge(email)
-        if is_dev_login():
-            # 개발용 가짜 로그인은 로그아웃할 수 없음 → 진짜 로그인을 쓰려면 secrets.toml에서 DEV_USER_EMAIL 지우기
-            c_out.caption("개발용")
-            st.caption("개발용 로그인이에요. 구글 로그인을 쓰려면 secrets.toml의 DEV_USER_EMAIL을 지우세요.")
-        elif c_out.button("로그아웃", key="logout_btn"):
-            logout()
+        c_out.button("로그아웃", key="logout_btn", on_click=logout)
     else:
         st.caption("로그인하면 단어장과 퀴즈를 쓸 수 있어요.")
-        if st.button("구글로 로그인"):
-            start_login()
+        st.button("로그인", key="login_btn", on_click=start_login, use_container_width=True)
 
 
 def require_login() -> str | None:
@@ -89,23 +78,27 @@ def require_login() -> str | None:
     email = current_user_email()
     if not email:
         st.info("로그인하면 사용할 수 있어요.")
-        if st.button("구글로 로그인", key="login_main"):
-            start_login()
+        st.button("로그인", key="login_main", on_click=start_login)
     return email
 
 
+@st.dialog("단어장에 저장")
 def request_login(term: Term, article: Article) -> None:
-    """로그인 전에 [단어장에 저장]을 눌렀을 때 (화면명세서 03)
-
-    TODO(2번): @st.dialog 안내 창으로 바꾸기
-      - "'{용어}'를 단어장에 저장할까요?" / "지금까지 읽은 뉴스 N개도 함께 저장돼요."
-      - [구글로 로그인] → start_login() / [나중에 할게요] → 창 닫기
-      - 로그인하고 돌아오면 state.PENDING_TERM의 용어를 저장하고 알림
-        (구글에 갔다 오면 session_state가 지워질 수 있으니 먼저 테스트!)
-    """
-    st.session_state[state.PENDING_TERM] = {"term": term, "article": article}
-    st.info("단어장은 로그인 후 사용할 수 있어요. 로그인 화면으로 이동합니다.")
-    start_login()
+    """로그인 전에 [단어장에 저장]을 눌렀을 때 뜨는 안내 창 (화면명세서 03)
+    TODO(2번): 문구·모양은 자유롭게 다듬기"""
+    count = len(_session_history())
+    st.markdown(f"**'{term['term']}'를 단어장에 저장할까요?**")
+    st.caption(f"단어장은 로그인 후 사용할 수 있어요. 지금까지 읽은 뉴스 {count}개도 함께 저장돼요.")
+    if st.button("로그인하고 저장", type="primary", use_container_width=True):
+        email = start_login()
+        try:
+            save_term(email, term, article["url"], article["title"])
+            st.toast(f"'{term['term']}' 저장 완료!")
+        except Exception as e:
+            st.toast(f"단어장 저장에 실패했어요. ({e})")
+        st.rerun()
+    if st.button("나중에 할게요", type="tertiary", use_container_width=True):
+        st.rerun()
 
 
 # ---- 단어장 (Supabase) ----------------------------------------------------
