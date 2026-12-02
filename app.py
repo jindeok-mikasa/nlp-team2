@@ -213,14 +213,15 @@ def show_result(analysis: AnalysisResult, style_name: str):
             st.markdown(f"- {line}")
 
     st.markdown("#### 📖 어려운 용어")
-    originals = {t["term"]: t for t in analysis["terms"]}
-    for t in result["terms"]:
+    originals = analysis["terms"]  # 말투 변환 결과는 원본과 같은 순서 (style._align_terms)
+    for i, t in enumerate(result["terms"]):
         with st.expander(f"**{t['term']}**", expanded=True):
             st.write(t["explanation"])
             if t["example"]:
                 st.caption(f"예시: {t['example']}")
-            if st.button("단어장에 저장", key=f"save_{t['term']}"):
-                save_to_vocab(originals.get(t["term"]), article)
+            # 버튼 이름은 순번으로: 같은 용어가 두 번 나와도 화면이 멈추지 않게
+            if st.button("단어장에 저장", key=f"save_{i}"):
+                save_to_vocab(originals[i] if i < len(originals) else None, article)
 
 
 def save_to_vocab(term, article: Article):

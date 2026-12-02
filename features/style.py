@@ -51,12 +51,63 @@ def convert_style(summary: Summary, terms: list[Term], style: str = DEFAULT_STYL
     )
     return {
         "style": style,
-        "summary_lines": list(data["summary_lines"])[:3],
-        "terms": [
-            {"term": t["term"], "explanation": t["explanation"], "example": t["example"]}
-            for t in data["terms"]
-        ],
+        "summary_lines": _align_lines(data.get("summary_lines"), summary["lines"]),
+        "terms": _align_terms(data.get("terms"), terms),
     }
+
+
+# ---- Gemini 답을 원본 모양에 맞추기 ---------------------------------------------
+# Gemini가 용어 이름을 바꾸거나, 용어를 빼먹거나, 순서를 바꾸거나, 문장 수를 다르게 줘도
+# 화면이 멈추거나 [단어장에 저장]이 실패하지 않도록 원본 순서·이름·개수에 맞춘다.
+
+def _text(value) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _align_lines(styled, original: list[str]) -> list[str]:
+    """요약 문장 수를 원본과 같게. 모자라거나 비어 있으면 그 자리는 원본 문장으로 채움"""
+    if isinstance(styled, str):
+        styled = [styled]
+    styled = [_text(s) for s in styled] if isinstance(styled, list) else []
+    return [styled[i] if i < len(styled) and styled[i] else line for i, line in enumerate(original)]
+
+
+def _name_key(name) -> str:
+    return "".join(_text(name).split())  # "가계 부채"와 "가계부채"를 같은 용어로
+
+
+def _align_terms(styled, original: list[Term]) -> list[dict]:
+    """용어 목록을 원본과 같은 순서·이름·개수로.
+    1) 이름이 같은(띄어쓰기 무시) 답을 먼저 짝짓고 2) 남은 원본에는 아직 안 쓴 답을 같은 순번부터 짝지음.
+    한 번 쓴 답은 다시 쓰지 않음. 짝이 없거나 설명이 비면 원본 쉬운 설명·예시를 그대로 보여줌"""
+    items = [t for t in styled if isinstance(t, dict)] if isinstance(styled, list) else []
+    used: set[int] = set()
+    matched: dict[int, dict] = {}
+    for i, orig in enumerate(original):  # 1) 이름으로 짝짓기
+        for j, item in enumerate(items):
+            if j not in used and _name_key(item.get("term")) == _name_key(orig["term"]):
+                matched[i] = item
+                used.add(j)
+                break
+    original_names = {_name_key(o["term"]) for o in original}
+    for i in range(len(original)):  # 2) 남은 원본은 "다른 원본 용어의 답이 아닌" 답과 같은 순번부터 짝짓기
+        if i in matched:
+            continue
+        for j in [i] + [k for k in range(len(items)) if k != i]:
+            # 이름이 비었거나 말투 변환이 바꾼 이름인 답만 씀 → 다른 용어의 설명을 가져오지 않음
+            if j < len(items) and j not in used and _name_key(items[j].get("term")) not in original_names:
+                matched[i] = items[j]
+                used.add(j)
+                break
+    result = []
+    for i, orig in enumerate(original):
+        match = matched.get(i, {})
+        result.append({
+            "term": orig["term"],  # 용어 이름은 항상 원본 그대로
+            "explanation": _text(match.get("explanation")) or orig["easy_explanation"],
+            "example": _text(match.get("example")) or orig["example"],
+        })
+    return result
 
 
 def _dummy_styled(summary: Summary, terms: list[Term], style: str) -> StyledResult:
