@@ -228,21 +228,42 @@ def record_read(user_email: str | None, article: Article) -> None:
 
 def save_history(user_email: str, items: list[HistoryItem]) -> None:
     """read_history에 upsert. 로그인 직후에는 _session_history() 전체를 넘겨서 한꺼번에 저장.
-
-    TODO(2번): Supabase upsert 구현 (on_conflict="user_email,article_url", read_at 갱신)
-               구현 전에는 session_state에만 남습니다.
-    """
-    if not _supabase_ready():
+    같은 기사(user_email, article_url)는 read_at만 갱신."""
+    if not user_email or not items or not _supabase_ready():
         return
+    rows = [
+        {
+            "user_email": user_email,  # 로그인 전 기록은 ""라서 지금 이메일로 채움
+            "article_url": h["article_url"],
+            "title": h["title"],
+            "read_at": h["read_at"],
+        }
+        for h in items
+    ]
+    try:
+        _client().table(HISTORY_TABLE).upsert(rows, on_conflict="user_email,article_url").execute()
+    except Exception as e:
+        # 기록 저장 실패로 화면이 멈추면 안 됨 → session_state 목록은 그대로 남음
+        st.toast(f"읽은 뉴스 기록을 저장하지 못했어요. ({e})")
 
 
 def load_history(user_email: str | None) -> list[HistoryItem]:
-    """왼쪽 바 목록. 최근 읽은 순 최대 20개
-
-    TODO(2번): 로그인 + Supabase 설정 시 read_history에서 조회
-               (user_email = ?, read_at desc, limit 20)
-    """
-    return _session_history()[:HISTORY_LIMIT]
+    """왼쪽 바 목록. 최근 읽은 순 최대 20개.
+    로그인 + Supabase 설정 시 DB에서, 아니면(또는 오류 시) 화면을 켜 둔 동안의 목록."""
+    if not user_email or not _supabase_ready():
+        return _session_history()[:HISTORY_LIMIT]
+    try:
+        res = (
+            _client().table(HISTORY_TABLE)
+            .select("user_email,article_url,title,read_at")
+            .eq("user_email", user_email)
+            .order("read_at", desc=True)
+            .limit(HISTORY_LIMIT)
+            .execute()
+        )
+        return res.data
+    except Exception:
+        return _session_history()[:HISTORY_LIMIT]
 
 
 def _session_history() -> list[HistoryItem]:
