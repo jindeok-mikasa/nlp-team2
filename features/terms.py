@@ -13,12 +13,12 @@
 
 import re
 
-from core import llm
+from core import evaluate, llm
 from core.config import MAX_TERMS
 from core.schemas import Article, Term
 
 
-# 프롬프트 기록: prompts/terms.md (v1)
+# 프롬프트 기록: prompts/terms.md (v3)
 SYSTEM = "너는 금융 뉴스를 처음 읽는 사람에게 용어를 정확하고 쉽게 설명하는 선생님이야."
 
 PROMPT = """다음 기사에서 금융 초보자가 어려워할 금융·경제 용어를 최대 {n}개 골라.
@@ -27,13 +27,19 @@ PROMPT = """다음 기사에서 금융 초보자가 어려워할 금융·경제 
 - 포함: 금융·경제 전문용어 (예: 기준금리, 국고채, 듀레이션, 스프레드, 유동성, 환율 변동성)
 - 제외: 일상어(시장, 경제, 정부, 발표), 기관·회사·인명(한국은행, 삼성전자), 숫자·날짜
 - 기사에 적힌 표기 그대로 쓸 것 (띄어쓰기 포함). 기사에 없는 단어는 만들지 말 것
+- 같은 대상을 가리키거나 한쪽이 다른 쪽의 한 종류인 용어(예: 국채와 국고채)는 기사 이해에 더 중요한 하나만 고를 것
 - 기사 이해에 중요한 순서대로
 
 [각 용어마다]
 - definition: 정확한 정의 1~2문장 (교과서 수준, 확실하지 않은 내용은 쓰지 말 것)
 - easy_explanation: 금융을 처음 접하는 성인도 이해할 쉬운 설명 1~2문장
-- example: 생활 속 예시나 비유 1문장
+- example: 기사 내용을 다시 쓰지 말고, 기사와 상관없는 일상생활 비유 1문장 (용돈, 장보기, 대출, 적금 같은 상황)
 - 숫자·금리·날짜를 새로 지어내지 말 것
+
+[좋은 예시] (형식과 말투만 참고. 이 문장을 그대로 쓰지 말고, 기사에 이 용어가 나와도 새로 써)
+{{"term": "복리", "definition": "원금뿐 아니라 이미 붙은 이자에도 다시 이자를 계산하는 방식이다.",
+  "easy_explanation": "이자에 또 이자가 붙어서 시간이 갈수록 돈이 눈덩이처럼 불어나는 방식이에요.",
+  "example": "적금을 오래 넣어 둘수록 처음보다 이자가 점점 더 많이 붙는 것과 같아요."}}
 
 형식(JSON만): {{"terms": [{{"term": "", "definition": "", "easy_explanation": "", "example": ""}}]}}
 
@@ -54,7 +60,7 @@ def extract_terms(article: Article) -> list[Term]:
         prompt=PROMPT.format(n=MAX_TERMS + 2, text=text),
     )
 
-    result: list[Term] = []
+    candidates: list[Term] = []
     seen: set[str] = set()
     for raw in data.get("terms", []):
         t = _as_term(raw)
@@ -70,10 +76,30 @@ def extract_terms(article: Article) -> list[Term]:
         t["term"] = name
         # 환각 방지 ③: 기사 속 문장은 LLM에게 쓰게 하지 않고 코드가 원문에서 찾아서 넣음
         t["context"] = find_sentence(text, name)
-        result.append(t)
-        if len(result) >= MAX_TERMS:
-            break
-    return result
+        candidates.append(t)
+
+    # 환각 방지 ④ (v3): 뜻이 거의 같은 용어(국채/국고채)는 먼저 뽑힌 하나만
+    return merge_similar(candidates)[:MAX_TERMS]
+
+
+# 임베딩 유사도 기준 (prompts/terms.md v3 실험: 국채-국고채 0.98, 국채-국가채무 0.926, 나머지 0.87 이하)
+SIMILAR_THRESHOLD = 0.95
+
+
+def merge_similar(terms: list[Term]) -> list[Term]:
+    """용어 이름의 임베딩 유사도가 SIMILAR_THRESHOLD 이상이면 뒤에 나온 용어를 뺀다 (D-23).
+    임베딩 호출이 실패하면 그대로 돌려줌 (화면이 멈추지 않게)."""
+    if len(terms) < 2:
+        return terms
+    try:
+        m = evaluate.similarity_matrix([t["term"] for t in terms])
+    except Exception:
+        return terms
+    kept: list[int] = []
+    for i in range(len(terms)):
+        if all(m[i][j] < SIMILAR_THRESHOLD for j in kept):
+            kept.append(i)
+    return [terms[i] for i in kept]
 
 
 def _norm(s: str) -> str:
