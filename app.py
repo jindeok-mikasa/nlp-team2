@@ -17,7 +17,9 @@ session_state 키 이름은 core/state.py의 상수를 씁니다.
 """
 
 import hashlib
+from html import escape
 from pathlib import Path
+from urllib.parse import urlparse
 
 import streamlit as st
 
@@ -159,19 +161,19 @@ def _url_entered():
     st.session_state["_submit_url"] = True  # Enter를 누르면 읽기
 
 
-def page_news():
-    analysis = st.session_state.get(state.ANALYSIS)
-    if not analysis:
-        st.html('<div class="dd-spacer"></div>')  # 첫 화면은 가운데쯤
-    theme.page_title("어떤 기사가 어려웠나요?")
-
-    # 둥근 네모 입력창: [URL 입력칸 | 말투 ▾ | ↑]  (st.chat_input에는 선택 상자를 못 넣어서 columns로)
+def _input_box(placeholder: str):
+    """둥근 네모 입력창: [URL 입력칸 | 말투 ▾ | ↑]  (st.chat_input에는 선택 상자를 못 넣어서 columns로)
+    첫 화면(가운데)과 결과 화면(맨 아래)에서 같은 key로 그려서 입력값·말투가 그대로 이어짐"""
+    if st.session_state.pop("_clear_url", False):
+        st.session_state["url_input"] = ""  # 새 기사를 읽고 나면 입력칸 비우기 (채팅처럼)
+    if st.session_state.get(state.STYLE, DEFAULT_STYLE) != DEFAULT_STYLE:
+        st.html(_STYLE_PICKED_CSS)  # 기본값이 아닌 말투를 고르면 말투 버튼을 초록으로
     with st.container(key="input_box"):
         c_url, c_style, c_go = st.columns([6, 1.6, 0.55], vertical_alignment="center")
-        url = c_url.text_input("기사 URL", placeholder="경제 기사 URL을 붙여넣으세요",
+        url = c_url.text_input("기사 URL", placeholder=placeholder,
                                label_visibility="collapsed", key="url_input", on_change=_url_entered)
-        style_name = c_style.selectbox("말투", list(STYLES), index=_style_index(),
-                                       label_visibility="collapsed", key=state.STYLE)
+        c_style.selectbox("말투", list(STYLES), index=_style_index(),
+                          label_visibility="collapsed", key=state.STYLE)
         clicked = c_go.button(":material/arrow_upward:", type="primary", help="읽기", key="read_btn")
 
     st.button("URL이 안 되면 **본문 붙여넣기**", type="tertiary", key="paste_toggle", on_click=_toggle_paste)
@@ -183,13 +185,69 @@ def page_news():
     submit = clicked or st.session_state.pop("_submit_url", False)
     open_url = st.session_state.pop("_open_url", None)
     if submit and url.strip():
+        st.session_state["_clear_url"] = True
         run_analysis("url", url.strip())
     elif open_url:
         run_analysis("url", open_url)
 
+
+def page_news():
     analysis = st.session_state.get(state.ANALYSIS)
-    if analysis:
-        show_result(analysis, style_name)
+    if not analysis:
+        # 01 첫 화면: 가운데 제목 + 입력창
+        st.html('<div class="dd-spacer"></div>')
+        theme.page_title("어떤 기사가 어려웠나요?")
+        _input_box("경제 기사 URL을 붙여넣으세요")
+    else:
+        # 02 결과 화면: 결과 위, 입력창은 채팅처럼 맨 아래 (말투만 바꾸면 이 기사를 새 말투로)
+        show_result(analysis, st.session_state.get(state.STYLE, DEFAULT_STYLE))
+        st.html('<div style="height: 8px"></div>')
+        _input_box("다른 기사 URL을 붙여넣으세요")
+
+
+# ---- 결과 화면 (02) ----------------------------------------------------------
+# 화면 안쪽은 3번 자유 영역 (D-21). 색은 core/theme.py의 화면명세서 색을 그대로 씀.
+
+_RESULT_CSS = """
+<style>
+.dd-article-title { margin: 0; font-size: 22px; font-weight: 700; color: #1D1F1C; line-height: 1.4; }
+.dd-source { margin-top: 4px; font-size: 12px; color: #5A5F57; }
+.dd-source a { color: #1F6B47; }
+.dd-section { margin: 10px 0 2px; font-size: 15px; font-weight: 700; color: #1D1F1C; }
+.dd-section span { font-weight: 400; color: #5A5F57; font-size: 13px; }
+.dd-summary { border: 1px solid #E3E5DF; border-radius: 12px; background: #FAFBF9; padding: 12px 18px 12px 34px;
+              margin: 0; font-size: 14px; line-height: 1.75; color: #2B2F29; }
+[class*="st-key-term_card_"] { border: 1px solid #E3E5DF; border-radius: 12px; padding: 14px 16px; gap: 6px; background: #FFFFFF; }
+.dd-term { font-size: 16px; font-weight: 700; color: #1D1F1C; }
+.dd-term-exp { font-size: 14px; line-height: 1.6; color: #2B2F29; }
+.dd-term-ex { font-size: 12px; line-height: 1.5; color: #5A5F57; }
+[class*="st-key-save_"] button, [class*="st-key-saved_"] button {
+  min-height: 40px; padding: 0 12px; border: 1px solid #1F6B47; border-radius: 8px; background: #FFFFFF; color: #1F6B47;
+}
+[class*="st-key-save_"] button p, [class*="st-key-saved_"] button p { font-size: 13px; font-weight: 700; }
+[class*="st-key-save_"] button:hover { background: #F0F4F1; color: #14492F; border-color: #14492F; }
+[class*="st-key-saved_"] button, [class*="st-key-saved_"] button:disabled, [class*="st-key-saved_"] button:disabled * {
+  background: #F0F4F1 !important; color: #1F6B47 !important; border-color: #1F6B47 !important; opacity: 1 !important;
+}
+</style>
+"""
+
+_STYLE_PICKED_CSS = """
+<style>
+.st-key-input_box .react-aria-ComboBox > div { border-color: #1F6B47 !important; background: #F0F4F1 !important; }
+.st-key-input_box .react-aria-ComboBox input { color: #14492F; font-weight: 700; }
+</style>
+"""
+
+
+def _saved_terms(email: str | None) -> set[str]:
+    """이미 단어장에 있는 용어 이름 ("✓ 저장됨" 표시용). 불러오기에 실패해도 화면은 그대로"""
+    if not email:
+        return set()
+    try:
+        return {item["term"] for item in vocab.load_terms(email)}
+    except Exception:
+        return set()
 
 
 def show_result(analysis: AnalysisResult, style_name: str):
@@ -203,24 +261,41 @@ def show_result(analysis: AnalysisResult, style_name: str):
         st.error(f"말투를 바꾸다가 문제가 생겼어요. ({type(e).__name__}: {e})")
         return
 
+    st.html(_RESULT_CSS)
+    flash = st.session_state.pop("_save_flash", None)
+    if flash:
+        st.toast(flash, icon=":material/check_circle:")
+
+    # 1. 기사 제목 + 원문 링크 (붙여넣은 본문이면 둘 다 없음)
     article = analysis["article"]
     if article["title"]:
-        st.subheader(article["title"])
+        st.html(f'<h2 class="dd-article-title">{escape(article["title"])}</h2>')
+    if article["url"]:
+        site = urlparse(article["url"]).netloc.removeprefix("www.")
+        st.html(f'<div class="dd-source">{escape(site)} · '
+                f'<a href="{escape(article["url"], quote=True)}" target="_blank" rel="noopener">원문 보기 ↗</a></div>')
 
-    st.markdown("#### 📌 3줄 요약")
-    with st.container(border=True):
-        for line in result["summary_lines"]:
-            st.markdown(f"- {line}")
+    # 2. 3줄 요약 카드
+    st.html('<div class="dd-section">3줄 요약</div>')
+    items = "".join(f"<li>{escape(line)}</li>" for line in result["summary_lines"])
+    st.html(f'<ul class="dd-summary">{items}</ul>')
 
-    st.markdown("#### 📖 어려운 용어")
+    # 3. 어려운 용어 2열 카드
     originals = analysis["terms"]  # 말투 변환 결과는 원본과 같은 순서 (style._align_terms)
+    if not result["terms"]:
+        return
+    st.html(f'<div class="dd-section">어려운 용어 <span>{len(result["terms"])}개</span></div>')
+    saved = _saved_terms(vocab.current_user_email())
+    cols = st.columns(2, gap="small")
     for i, t in enumerate(result["terms"]):
-        with st.expander(f"**{t['term']}**", expanded=True):
-            st.write(t["explanation"])
-            if t["example"]:
-                st.caption(f"예시: {t['example']}")
+        with cols[i % 2], st.container(key=f"term_card_{i}"):
+            st.html(f'<div class="dd-term">{escape(t["term"])}</div>'
+                    f'<div class="dd-term-exp">{escape(t["explanation"])}</div>'
+                    + (f'<div class="dd-term-ex">예시: {escape(t["example"])}</div>' if t["example"] else ""))
             # 버튼 이름은 순번으로: 같은 용어가 두 번 나와도 화면이 멈추지 않게
-            if st.button("단어장에 저장", key=f"save_{i}"):
+            if t["term"] in saved:
+                st.button("저장됨", icon=":material/check:", key=f"saved_{i}", disabled=True)
+            elif st.button("단어장에 저장", icon=":material/menu_book:", key=f"save_{i}"):
                 save_to_vocab(originals[i] if i < len(originals) else None, article)
 
 
@@ -235,7 +310,8 @@ def save_to_vocab(term, article: Article):
     try:
         # 단어장에는 정확한 원본 설명을 저장
         vocab.save_term(email, term, article["url"], article["title"])
-        st.toast(f"'{term['term']}' 저장 완료!")
+        st.session_state["_save_flash"] = f"'{term['term']}' 저장 완료! 내 단어장에서 볼 수 있어요."
+        st.rerun()  # 버튼을 "저장됨"으로 바꿔서 다시 그리기
     except Exception as e:
         st.error(f"단어장 저장에 실패했어요. ({e})")
 
@@ -259,6 +335,11 @@ def page_quiz():
 
 
 # ---- 실행 --------------------------------------------------------------------
+
+# 말투 선택 상자는 뉴스 읽기 화면에만 있어서, 다른 메뉴에 다녀오면 Streamlit이 값을 지움
+# → 매번 다시 넣어 두면 고른 말투가 유지됨 (Streamlit 공식 우회 방법)
+if state.STYLE in st.session_state:
+    st.session_state[state.STYLE] = st.session_state[state.STYLE]
 
 PAGES = {"news": page_news, "vocab": page_vocab, "quiz": page_quiz}
 PAGES[sidebar()]()
