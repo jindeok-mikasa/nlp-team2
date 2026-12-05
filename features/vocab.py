@@ -18,6 +18,7 @@ Supabase 설정 전에는 화면을 켜 둔 동안만 단어장·읽은 목록�
 """
 
 import hashlib
+from html import escape
 from datetime import datetime, timezone
 
 import streamlit as st
@@ -62,6 +63,7 @@ def logout() -> None:
 def render_login_box() -> None:
     """왼쪽 바 맨 아래 로그인 영역 (화면명세서 공통 레이아웃, 틀이라 모양 유지)
     로그인 전: 안내 문구 + [로그인] / 로그인 후: 이니셜 동그라미 + 이메일 + [로그아웃]"""
+    _show_flash()
     email = current_user_email()
     if email:
         c_user, c_out = st.columns([1.6, 1], vertical_alignment="center", gap="small")
@@ -84,21 +86,39 @@ def require_login() -> str | None:
 
 @st.dialog("단어장에 저장")
 def request_login(term: Term, article: Article) -> None:
-    """로그인 전에 [단어장에 저장]을 눌렀을 때 뜨는 안내 창 (화면명세서 03)
-    TODO(2번): 문구·모양은 자유롭게 다듬기"""
+    """로그인 전에 [단어장에 저장]을 눌렀을 때 뜨는 안내 창 (화면명세서 03)"""
     count = len(_session_history())
-    st.markdown(f"**'{term['term']}'를 단어장에 저장할까요?**")
-    st.caption(f"단어장은 로그인 후 사용할 수 있어요. 지금까지 읽은 뉴스 {count}개도 함께 저장돼요.")
+    st.markdown(f"### :material/menu_book: '{term['term']}'를 단어장에 저장할까요?")
+    st.write(term["easy_explanation"])
+    msg = "단어장은 로그인 후 사용할 수 있어요."
+    if count:
+        msg += f" 지금까지 읽은 뉴스 {count}개도 함께 저장돼요."
+    st.caption(msg)
+
     if st.button("로그인하고 저장", type="primary", use_container_width=True):
         email = start_login()
         try:
             save_term(email, term, article["url"], article["title"])
-            st.toast(f"'{term['term']}' 저장 완료!")
+            _flash(f"'{term['term']}' 저장 완료! 내 단어장에서 볼 수 있어요.", ":material/check_circle:")
         except Exception as e:
-            st.toast(f"단어장 저장에 실패했어요. ({e})")
-        st.rerun()
+            _flash(f"로그인은 됐지만 단어장 저장에 실패했어요. ({e})", ":material/error:")
+        st.rerun()  # 창 닫기 (같은 결과 화면 그대로)
     if st.button("나중에 할게요", type="tertiary", use_container_width=True):
         st.rerun()
+
+
+# 창을 닫으면(st.rerun) 그 전에 띄운 알림이 사라질 수 있어서, 다음 실행 때 띄움
+_FLASH_KEY = "_vocab_flash"
+
+
+def _flash(msg: str, icon: str) -> None:
+    st.session_state[_FLASH_KEY] = (msg, icon)
+
+
+def _show_flash() -> None:
+    flash = st.session_state.pop(_FLASH_KEY, None)
+    if flash:
+        st.toast(flash[0], icon=flash[1])
 
 
 # ---- 단어장 (Supabase) ----------------------------------------------------
@@ -160,31 +180,70 @@ def _memory_book(user_email: str) -> dict:
 
 
 def render_vocab_page(user_email: str) -> None:
-    """내 단어장 화면 본문 (화면명세서 04). 제목과 로그인 확인은 app.py가 먼저 합니다.
-
-    TODO(2번·3번): 화면은 자유롭게 (참고: 화면명세서 04의 "저장한 단어 N개", 2열 카드,
-                   "출처: 기사 제목 ↗", 휴지통 아이콘, 빈 상태의 [뉴스 읽으러 가기] 버튼)
-    """
+    """내 단어장 화면 본문 (화면명세서 04). 제목과 로그인 확인은 app.py가 먼저 합니다."""
+    _show_flash()
     try:
         items = load_terms(user_email)
     except Exception as e:
         st.error(f"단어장을 불러오지 못했어요. ({e})")
         return
+
     if not items:
         st.caption("아직 저장한 단어가 없어요. 뉴스를 읽고 모르는 용어를 저장해 보세요.")
+        st.button("뉴스 읽으러 가기", icon=":material/article:", type="primary",
+                  on_click=_go_page, args=("news",), key="vocab_go_news")
         return
-    for item in items:
-        with st.container(border=True):
-            st.markdown(f"**{item['term']}**")
-            st.write(item["easy_explanation"])
+
+    # 위쪽 줄: 개수 + 검색 + 퀴즈 바로가기
+    c_count, c_search, c_quiz = st.columns([1.2, 2, 1], vertical_alignment="center")
+    c_count.markdown(f"저장한 단어 **{len(items)}개**")
+    keyword = c_search.text_input("검색", placeholder="용어 검색", key="vocab_search",
+                                  label_visibility="collapsed").strip()
+    c_quiz.button("퀴즈 풀기", icon=":material/quiz:", on_click=_go_page, args=("quiz",),
+                  key="vocab_go_quiz", use_container_width=True)
+
+    if keyword:
+        k = keyword.replace(" ", "").lower()
+        items = [i for i in items
+                 if k in (i["term"] + i["easy_explanation"]).replace(" ", "").lower()]
+        if not items:
+            st.caption(f"'{keyword}'(이)가 들어간 단어가 없어요.")
+            return
+
+    # 2열 카드, 최근 저장 순
+    cols = st.columns(2, gap="medium")
+    for idx, item in enumerate(items):
+        with cols[idx % 2]:
+            _vocab_card(user_email, item, idx)
+
+
+def _vocab_card(user_email: str, item: VocabItem, idx: int) -> None:
+    with st.container(border=True):
+        c_term, c_del = st.columns([5, 1], vertical_alignment="center")
+        c_term.markdown(f"**{item['term']}**")
+        c_del.button("", icon=":material/delete:", type="tertiary", help="삭제",
+                     key=f"del_{idx}_{item['term']}", on_click=_delete, args=(user_email, item["term"]))
+        st.write(item["easy_explanation"])
+        if item.get("definition"):
             st.caption(f"정의: {item['definition']}")
-            if st.button("삭제", key=f"del_{item['term']}"):
-                try:
-                    delete_term(user_email, item["term"])
-                except Exception as e:
-                    st.error(f"삭제하지 못했어요. ({e})")
-                    return
-                st.rerun()
+        if item.get("example"):
+            st.caption(f"예시: {item['example']}")
+        # 출처: URL로 읽은 기사만 (붙여넣은 본문이면 생략)
+        if item.get("article_url") and item.get("article_title"):
+            st.markdown(f"<small>출처: <a href='{escape(item['article_url'], quote=True)}' target='_blank'>"
+                        f"{escape(item['article_title'])} ↗</a></small>", unsafe_allow_html=True)
+
+
+def _delete(user_email: str, term: str) -> None:
+    try:
+        delete_term(user_email, term)
+        _flash(f"'{term}'를 단어장에서 지웠어요.", ":material/delete:")
+    except Exception as e:
+        _flash(f"삭제하지 못했어요. ({e})", ":material/error:")
+
+
+def _go_page(page: str) -> None:
+    st.session_state[state.PAGE] = page
 
 
 # ---- 최근 읽은 뉴스 (F-09) --------------------------------------------------
@@ -228,21 +287,42 @@ def record_read(user_email: str | None, article: Article) -> None:
 
 def save_history(user_email: str, items: list[HistoryItem]) -> None:
     """read_history에 upsert. 로그인 직후에는 _session_history() 전체를 넘겨서 한꺼번에 저장.
-
-    TODO(2번): Supabase upsert 구현 (on_conflict="user_email,article_url", read_at 갱신)
-               구현 전에는 session_state에만 남습니다.
-    """
-    if not _supabase_ready():
+    같은 기사(user_email, article_url)는 read_at만 갱신."""
+    if not user_email or not items or not _supabase_ready():
         return
+    rows = [
+        {
+            "user_email": user_email,  # 로그인 전 기록은 ""라서 지금 이메일로 채움
+            "article_url": h["article_url"],
+            "title": h["title"],
+            "read_at": h["read_at"],
+        }
+        for h in items
+    ]
+    try:
+        _client().table(HISTORY_TABLE).upsert(rows, on_conflict="user_email,article_url").execute()
+    except Exception as e:
+        # 기록 저장 실패로 화면이 멈추면 안 됨 → session_state 목록은 그대로 남음
+        st.toast(f"읽은 뉴스 기록을 저장하지 못했어요. ({e})")
 
 
 def load_history(user_email: str | None) -> list[HistoryItem]:
-    """왼쪽 바 목록. 최근 읽은 순 최대 20개
-
-    TODO(2번): 로그인 + Supabase 설정 시 read_history에서 조회
-               (user_email = ?, read_at desc, limit 20)
-    """
-    return _session_history()[:HISTORY_LIMIT]
+    """왼쪽 바 목록. 최근 읽은 순 최대 20개.
+    로그인 + Supabase 설정 시 DB에서, 아니면(또는 오류 시) 화면을 켜 둔 동안의 목록."""
+    if not user_email or not _supabase_ready():
+        return _session_history()[:HISTORY_LIMIT]
+    try:
+        res = (
+            _client().table(HISTORY_TABLE)
+            .select("user_email,article_url,title,read_at")
+            .eq("user_email", user_email)
+            .order("read_at", desc=True)
+            .limit(HISTORY_LIMIT)
+            .execute()
+        )
+        return res.data
+    except Exception:
+        return _session_history()[:HISTORY_LIMIT]
 
 
 def _session_history() -> list[HistoryItem]:
