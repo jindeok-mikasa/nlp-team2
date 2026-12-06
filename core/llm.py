@@ -78,24 +78,12 @@ def generate_text(prompt: str, system: str | None = None, temperature: float = 0
     return _call(prompt, system, temperature, as_json=False).strip()
 
 
-def generate_json(
-    prompt: str,
-    system: str | None = None,
-    temperature: float = 0.2,
-    keys: list[str] | None = None,
-):
-    """JSON 답변 (dict 또는 list로 돌려줌). 프롬프트에 원하는 JSON 모양을 꼭 적어 주세요.
-
-    keys: 답변이 꼭 가져야 하는 최상위 키 목록. 예) keys=["lines"]
-          주면 답변이 dict인지, 그 키들이 있는지 검사하고 아니면 LLMError를 냅니다.
-          (검사하지 않으면 data["lines"]에서 KeyError가 나서 화면이 멈춥니다)
-    """
-    raw = _call(prompt, system, temperature, as_json=True)
+def _parse_json(raw: str, keys: list[str] | None):
+    """답변 문자열 → JSON. 형식이 틀리면 LLMError"""
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
         raise LLMError(f"JSON 형식이 아닌 답변이 왔어요: {raw[:200]}") from e
-
     if keys:
         if not isinstance(data, dict):
             raise LLMError(f"JSON 객체({{...}})가 아닌 답변이 왔어요: {raw[:200]}")
@@ -103,6 +91,31 @@ def generate_json(
         if missing:
             raise LLMError(f"답변에 {missing} 항목이 없어요: {raw[:200]}")
     return data
+
+
+def generate_json(
+    prompt: str,
+    system: str | None = None,
+    temperature: float = 0.2,
+    keys: list[str] | None = None,
+    retries: int = 1,
+):
+    """JSON 답변 (dict 또는 list로 돌려줌). 프롬프트에 원하는 JSON 모양을 꼭 적어 주세요.
+
+    keys: 답변이 꼭 가져야 하는 최상위 키 목록. 예) keys=["lines"]
+          주면 답변이 dict인지, 그 키들이 있는지 검사하고 아니면 LLMError를 냅니다.
+          (검사하지 않으면 data["lines"]에서 KeyError가 나서 화면이 멈춥니다)
+    retries: 답변 형식이 깨졌을 때(JSON이 아님, 필수 키 없음) 다시 요청하는 횟수. 기본 1번.
+             Gemini가 가끔(약 30번에 1번) 형식이 깨진 답을 보내서 넣음 (prompts/style.md).
+             한도 초과·네트워크 오류는 다시 요청하지 않고 바로 LLMError.
+    """
+    for attempt in range(retries + 1):
+        raw = _call(prompt, system, temperature, as_json=True)
+        try:
+            return _parse_json(raw, keys)
+        except LLMError:
+            if attempt == retries:
+                raise
 
 
 # ---- 임베딩 (검증용) ----------------------------------------------------------

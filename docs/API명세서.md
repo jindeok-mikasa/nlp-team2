@@ -74,7 +74,7 @@ app.py (화면)
 | 함수 | 설명 |
 |---|---|
 | `generate_text(prompt, system=None, temperature=0.3)` | 일반 텍스트 답변 |
-| `generate_json(prompt, system=None, temperature=0.2, keys=None)` | JSON 답변(dict/list). 프롬프트에 원하는 JSON 모양을 꼭 적기. `keys=["lines"]`처럼 필수 키를 주면 없을 때 `LLMError` |
+| `generate_json(prompt, system=None, temperature=0.2, keys=None, retries=1)` | JSON 답변(dict/list). 프롬프트에 원하는 JSON 모양을 꼭 적기. `keys=["lines"]`처럼 필수 키를 주면 없을 때 `LLMError`. 형식이 깨진 답이면 `retries`번 다시 요청 (한도 초과·네트워크 오류는 다시 요청 안 함) |
 | `is_available()` | API 키가 있는지. False면 각 기능은 `[연습용]` 가짜 데이터 반환 |
 | `model_name()` | `GEMINI_MODEL`이 없거나 비어 있으면 `core/config.py` 기본값 |
 | `LLMError` | 호출 실패, 빈 답변, JSON 파싱 실패, 필수 키 누락 시 발생 |
